@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """check: the one command that says whether this folder still does what it promises.
 
-  variants/linux_node/tools/check quick|full [--work DIR] [--firmware REPO] [--bridge BINARY]
+  variants/linux_node/tools/check quick|full [--work DIR] [--firmware REPO] [--bridge BINARY] [--lhpc CHECKOUT]
 
 quick, on every commit: this repository holds only new paths of MeshCom's tree; its platformio.ini adds
 only environments of its own; the size ceilings; no part but the core reads the PC's clock or random
@@ -9,7 +9,8 @@ source; node, air and unit checks build in MeshCom's own way; the framework file
 the patches of MeshCom's board builds; the proofs on the built node (the moved scripts of the prototype
 and every checks/*.py); and at the end MeshCom's checkout is unchanged but for our paths.
 full, on every move of the pin: quick, then one of MeshCom's own board environments still builds with
-our folder in its tree, and the node runs against the real bridge (`full` fails without --bridge).
+our folder in its tree, and the proofs of the radio part run the node against the real bridge BINARY and
+against simulated LoRaHAM daemons from a loraham-pi-control CHECKOUT (`full` fails without either).
 
 DIR (default ~/.cache/meshcom-softnode) gets DIR/firmware, a clone of MeshCom at the commit the file PIN
 names, taken from REPO (default: the address in PIN; a local clone saves the download), and one folder
@@ -145,7 +146,8 @@ def main():
     parser.add_argument("set", choices=("quick", "full"))
     parser.add_argument("--work", type=Path, default=Path.home() / ".cache/meshcom-softnode")
     parser.add_argument("--firmware", help="where to clone MeshCom from (default: the address in PIN)")
-    parser.add_argument("--bridge", type=Path, help="meshcom-loraham-bridge binary, for the bridge proof of full")
+    parser.add_argument("--bridge", type=Path, help="meshcom-loraham-bridge binary, for the radio proofs of full")
+    parser.add_argument("--lhpc", type=Path, help="loraham-pi-control checkout, for the radio proofs of full")
     args = parser.parse_args()
 
     address, pin = next(line.split()[1:3] for line in (FOLDER / "PIN").read_text().splitlines()
@@ -204,17 +206,12 @@ def main():
         # Every checks/*.py is a unittest file of one part (checks/softnode.py says what it gets).
         env = dict(os.environ, SOFTNODE_NODE=str(node), SOFTNODE_AIR=str(air), SOFTNODE_WORK=str(work),
                    SOFTNODE_SET=args.set, PYTHONDONTWRITEBYTECODE="1")
-        if args.set == "full" and args.bridge:
-            env["SOFTNODE_BRIDGE"] = str(args.bridge.resolve())
+        for name, given in (("SOFTNODE_BRIDGE", args.bridge), ("SOFTNODE_LHPC", args.lhpc)):
+            if args.set == "full" and given:
+                env[name] = str(given.resolve())
         for proofs in sorted((ours / "checks").glob("*.py")):
             if proofs.name not in ("softnode.py", "check_rules.py"):
                 run.command(f"proofs of {proofs.stem}", [sys.executable, proofs], env=env)
-        if args.set == "full":
-            if args.bridge:
-                run.command("node against the real bridge",
-                            [ours / "checks/radio/run_node_radio.sh", node, args.bridge.resolve(), work / "radio"])
-            else:
-                run.step("node against the real bridge", ["not run: --bridge <binary> is missing"])
     if args.set == "full":
         run.command(f"MeshCom's own {THEIR_BOARD} still builds", ["pio", "run", "-e", THEIR_BOARD], cwd=firmware,
                     limit=BUILD_LIMIT)

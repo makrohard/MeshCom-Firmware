@@ -4,7 +4,8 @@ tools/check runs every checks/*.py as a unittest file and says where things are,
   SOFTNODE_NODE    the built meshcom-node
   SOFTNODE_AIR     the folder with meshcom-air and meshcom-air-cable
   SOFTNODE_WORK    a folder for this run; each proof file gets its own folder below it
-  SOFTNODE_BRIDGE  a meshcom-loraham-bridge binary; only `check full --bridge` gives it
+  SOFTNODE_BRIDGE  a meshcom-loraham-bridge binary: `check full --bridge <binary>`
+  SOFTNODE_LHPC    a loraham-pi-control checkout: `check full --lhpc <checkout>`
   SOFTNODE_SET     quick or full: a long proof runs in full only (@unittest.skipUnless(softnode.FULL, ...))
 
 A proof file uses it like this:

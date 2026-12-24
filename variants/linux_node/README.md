@@ -39,7 +39,7 @@ unchanged: the `LICENCES.md` of each part. Our own files: MIT, as MeshCom.
 
 ## Check
     variants/linux_node/tools/check quick      # on every commit
-    variants/linux_node/tools/check full       # on every move of the pin
+    variants/linux_node/tools/check full --bridge <binary> --lhpc <checkout>    # on every move of the pin
 
 The check clones MeshCom at the commit the file `PIN` names, copies this repository's two paths over it,
 builds there and runs the proofs. It fails when a path of ours exists in MeshCom's tree, when our
