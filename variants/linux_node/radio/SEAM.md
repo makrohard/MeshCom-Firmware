@@ -1,4 +1,4 @@
-# The radio seam (decided by node3 and air, 2026-12-24)
+# The radio seam
 
 **One seam for simulated air, bridge and real radio: the node speaks MeshCom's own external-radio protocol
 (XR version 0x01, firmware/lib/external_radio_protocol) as a client over one byte stream.** On the other end
@@ -27,7 +27,7 @@ delay are made by the air, not by the transport.
   `port_radio.h` (force-included) gives it a placeholder address, 0.0.0.1 port 1; the program is linked with
   `-Wl,--wrap=connect` and `port_radio.cpp` sends that one connection to the node's real target. Every other
   connect() of the program passes through untouched. `port_radio_init()` runs once in main() before setup().
-- The air's clock rule (top of port/air/src/main.cpp): after the node wrote to the radio socket it tells
+- The air's clock rule (top of air/src/main.cpp): after the node wrote to the radio socket it tells
   the air's clock before its own time moves. The glue calls `send()` itself, so the program is also linked
   with `-Wl,--wrap=send`: after each write on the glue's socket ours calls the core's
   `port_clock_radio_wrote()`. Every other send() passes through untouched.
@@ -41,9 +41,11 @@ delay are made by the air, not by the transport.
 - One TX in flight per node; the server holds TX_RESULT back for the time on air.
 
 ## Timing against the emulator
-The bridge's own defaults (PING every 15 s, PONG within 10 s) hold: 35 s of silence, one connection. Nothing
-of the emulator's allowances is needed. The control shows what the emulator did: a node that does not run
-its loop for 6 s loses a link with short keepalive times.
+The bridge's own times (a PING every 15 s, 10 s for the answer) hold a quiet link and a node that gets no
+turn for 6 s. Nothing of the emulator's allowances is needed. The limit is the answer time: a node held for
+16 s lost its link ("pong-timeout") in 2 of 5 tries, each time a PING fell into the first 6 s of the hold,
+and linked again by itself. Whoever wants longer holds covered starts the bridge with a longer answer time
+(`--pong-timeout-ms 20000` holds a 16 s hold; checked).
 
 ## Limits
 - Their start line always says "auth=password": the glue gets a password pointer from us also when the
@@ -60,13 +62,19 @@ placeholder, the wrap of connect() and `port_radio_init()` go away. A second wea
 write (or the write itself behind a weak function) would remove the wrap of send() too.
 
 ## Proof
-`test/run_test_radio.sh`: their radio files on port_core against the real bridge 609fcabca (v0.4.0, its fake
-radio: no daemon, no RF): 17 checks, 10 of them controls that must fail. Not covered there: a received frame
-(the bridge's fake radio never receives; comes with the air), the daemon behind the bridge (this PC's own
-LHPC is not touched).
+`checks/radio.py`, all on the built node, no radio used:
+- always (`tools/check quick`): a `radio=` value of the wrong form ends the node with 64, a missing Unix
+  socket or a bridge that is not there does not.
+- with the bridge binary (`tools/check full --bridge <binary>`, bridge 609fcabca = v0.4.0, its fake radio):
+  a new node links with the power of its settings and a bridge that allows less refuses it; a position
+  report and a text go out and the bridge's answer reaches the firmware ("RF-sent"), nothing goes out
+  without a call sign; a node that started before its bridge links when the bridge comes; the keepalive
+  cases above; the password file, right and wrong; MeshCom's page still answers while the radio is linked.
+- with a loraham-pi-control checkout too (`SOFTNODE_LHPC=<checkout>`): the bridge's real backend against
+  simulated LoRaHAM daemons (`checks/radio/fake_daemon.py` starts LHPC's own stand-in, one per node, wired
+  like one channel). A frame travels daemon -> bridge -> glue -> firmware: a node repeats a position report
+  it is handed and lists its sender with the daemon's RSSI; two nodes behind two bridges hear each other,
+  with the wire off they do not, and the firmware gets the RSSI and SNR the daemon gave.
 
-`test/run_node_radio.sh` (joined build, `-DBRIDGE_BIN=...`): the real node against the same bridge, 12 checks:
-it links with the power of its settings (14 dBm), links again after the firmware's own restart, a position
-report and a text typed on the console are sent and the bridge's answer reaches the firmware ("RF-sent");
-controls: a bridge that allows only 10 dBm gives no radio, no bridge at all, a node without callsign.
-
+The Unix socket path with an answering air and the clock message after each write are proven by the air's
+meshes, not here.

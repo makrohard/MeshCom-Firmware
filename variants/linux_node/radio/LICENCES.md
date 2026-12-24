@@ -1,4 +1,4 @@
-# Licences of what port/radio uses
+# Licences of what radio uses
 - Mbed TLS (system library `libmbedcrypto`, here 3.6.7): Apache-2.0 OR GPL-2.0-or-later. Used for the HMAC-SHA256
   their glue calls (`<mbedtls/md.h>`); linked, not copied. Debian/Raspberry Pi OS package: libmbedtls-dev.
 - meshcom-loraham-bridge (ours, MIT): only run by the test, not linked.

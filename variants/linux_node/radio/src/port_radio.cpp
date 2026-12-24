@@ -120,7 +120,7 @@ extern "C" int __wrap_connect(int fd, const sockaddr* addr, socklen_t len) {
 
 // Every send() of the program comes through here (linked with -Wl,--wrap=send). After the glue wrote to the
 // air, the core tells the air's clock before this node's time moves: the air reads a request at the time
-// the node made it (clock rule at the top of port/air/src/main.cpp). The glue closes its socket without
+// the node made it (clock rule at the top of air/src/main.cpp). The glue closes its socket without
 // telling us; a later socket of the program with the same number costs one clock message more, no harm.
 extern "C" ssize_t __real_send(int fd, const void* buf, size_t len, int flags);
 extern "C" ssize_t __wrap_send(int fd, const void* buf, size_t len, int flags) {
