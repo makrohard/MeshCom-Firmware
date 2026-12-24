@@ -20,9 +20,6 @@ typedef QueueHandle_t SemaphoreHandle_t;
 #define pdFALSE 0
 #define pdTRUE 1
 #define pdPASS 1
-#define pdFAIL 0
-#define errQUEUE_FULL 0
-#define errQUEUE_EMPTY 0
 #define configTICK_RATE_HZ 1000
 #define portTICK_PERIOD_MS 1
 #define portTICK_RATE_MS 1
@@ -30,8 +27,6 @@ typedef QueueHandle_t SemaphoreHandle_t;
 #define pdMS_TO_TICKS(ms) ((TickType_t)(ms))
 #define pdTICKS_TO_MS(ticks) ((uint32_t)(ticks))
 #define tskNO_AFFINITY 0x7fffffff
-#define tskIDLE_PRIORITY 0
-#define taskSCHEDULER_SUSPENDED 0
 #define taskSCHEDULER_NOT_STARTED 1
 #define taskSCHEDULER_RUNNING 2
 
@@ -39,13 +34,10 @@ typedef struct { int unused; } portMUX_TYPE;
 #define portMUX_INITIALIZER_UNLOCKED { 0 }
 #define portENTER_CRITICAL(mux) ((void)(mux))
 #define portEXIT_CRITICAL(mux) ((void)(mux))
-#define portENTER_CRITICAL_ISR(mux) ((void)(mux))
-#define portEXIT_CRITICAL_ISR(mux) ((void)(mux))
 #define portENTER_CRITICAL_SAFE(mux) ((void)(mux))
 #define portEXIT_CRITICAL_SAFE(mux) ((void)(mux))
 #define taskENTER_CRITICAL(mux) ((void)(mux))
 #define taskEXIT_CRITICAL(mux) ((void)(mux))
-#define portYIELD() port_yield()
 #define taskYIELD() port_yield()
 #define portYIELD_FROM_ISR(...) ((void)0)
 #define xPortGetCoreID() 0
@@ -55,7 +47,6 @@ BaseType_t xTaskCreatePinnedToCore(TaskFunction_t fn, const char *name, uint32_t
                                    UBaseType_t priority, TaskHandle_t *handle, BaseType_t core);
 #define xTaskCreate(fn, name, stack, arg, priority, handle) \
     xTaskCreatePinnedToCore(fn, name, stack, arg, priority, handle, 0)
-#define xTaskCreateUniversal xTaskCreatePinnedToCore
 void vTaskDelete(TaskHandle_t task);
 void vTaskDelay(TickType_t ticks);
 TickType_t xTaskGetTickCount(void);
@@ -73,7 +64,6 @@ UBaseType_t uxTaskGetNumberOfTasks(void);
 QueueHandle_t xQueueCreate(UBaseType_t length, UBaseType_t item_size);
 void vQueueDelete(QueueHandle_t queue);
 BaseType_t xQueueSend(QueueHandle_t queue, const void *item, TickType_t ticks);
-#define xQueueSendToBack xQueueSend
 BaseType_t xQueueReceive(QueueHandle_t queue, void *item, TickType_t ticks);
 UBaseType_t uxQueueMessagesWaiting(QueueHandle_t queue);
 

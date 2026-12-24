@@ -22,15 +22,12 @@
 #define PULLDOWN 0x08
 #define INPUT_PULLDOWN 0x09
 #define OPEN_DRAIN 0x10
-#define OUTPUT_OPEN_DRAIN 0x13
 #define ANALOG 0xC0
 
 #define IRAM_ATTR
 #define ICACHE_RAM_ATTR
-#define DRAM_ATTR
 #define RTC_DATA_ATTR
 #define RTC_NOINIT_ATTR
-#define ARDUINO_ISR_ATTR
 #define F_CPU 240000000U
 
 /* pins_arduino.h of the classic ESP32 dev board: names only */

@@ -4,6 +4,9 @@ Counted in MeshCom's headless file set at 2d81b305 (names / uses): console and s
 FreeRTOS 35 / 405, pins and ADC 31 / 351, ESP system calls 105 / 317, heap 12 / 119, I2C and SPI 15 / 79,
 the `ESP` object 10 / 41, random 4 / 20.
 
+Rule: a stand-in is kept only for a name that MeshCom or one of its libraries uses at the pin. A newer
+MeshCom that uses one more name fails the build with that name; the answer is one line back.
+
 ## Works as on the board
 - `setup()` and `loop()`, tasks, queues, semaphores, mutexes, `delay`, `millis`, `micros`, wall time,
   `random`, `esp_random`: real, on one clock and one seed per node. FreeRTOS task notifications, software

@@ -32,7 +32,6 @@ class SPIClass {
     void endTransaction() {}
     uint8_t transfer(uint8_t) { return 0; }
     uint16_t transfer16(uint16_t) { return 0; }
-    uint32_t transfer32(uint32_t) { return 0; }
     void transfer(void *, uint32_t) {}
     void transferBytes(const uint8_t *, uint8_t *, uint32_t) {}
     void write(uint8_t) {}

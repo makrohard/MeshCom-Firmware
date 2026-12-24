@@ -5,8 +5,6 @@
 #define log_i(...) do {} while (0)
 #define log_w(...) do {} while (0)
 #define log_e(...) do {} while (0)
-#define log_n(...) do {} while (0)
-#define ESP_LOGV(tag, ...) do { (void)(tag); } while (0)
 #define ESP_LOGD(tag, ...) do { (void)(tag); } while (0)
 #define ESP_LOGI(tag, ...) do { (void)(tag); } while (0)
 #define ESP_LOGW(tag, ...) do { (void)(tag); } while (0)
