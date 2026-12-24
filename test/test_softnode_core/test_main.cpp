@@ -122,14 +122,24 @@ static int console_scene() {
     return 0;
 }
 
+// Writes into <folder>/got: node time and wall time at the start, then node time after a sleep of 2000 us.
+static int clock_scene() {
+    std::ofstream got(std::filesystem::path(port_dir()) / "got");
+    got << port_peek_us() << " " << port_wall_us() << ";";
+    port_sleep_us(2000);
+    got << port_peek_us();
+    return 0;
+}
+
 // The node of a check: spin = one task never waits; turns = two tasks only hand the baton to each other;
 // sleep = every task sleeps. It ends with 0 after --for_s real seconds, unless the guard ends it before.
-// console = console_scene().
+// console = console_scene(), clock = clock_scene().
 static int scene(int argc, char **argv) {
     port_init(argc, argv);
     port_sched_start("main");
     std::string name = port_conf("scene", "");
     if (name == "console") _exit(console_scene());
+    if (name == "clock") _exit(clock_scene());
     if (name == "spin") port_task_create(spinner, nullptr, "spinner", 2);
     if (name == "turns") {
         port_task_create(taker_of_turns, nullptr, "other", 1);
@@ -247,16 +257,20 @@ static void test_a_line_without_a_time_is_read_from_a_pipe_under_a_simulated_clo
     TEST_ASSERT_EQUAL_STRING("0=plain\n;1", file_of("con3p", "got").c_str());
 }
 
-// The check is the air: the node's time 0 is air time 1 s, and every WAIT is granted as asked.
-static void test_with_an_air_the_time_of_a_console_line_counts_in_the_airs_clock() {
+// The check is the air of one node: its first line is "GO <first>" (the air time of the node's start, and the
+// free time when it gives one), and every WAIT is granted as asked or, when `answer` is given, answered with
+// that air time. Returns the node's exit code; `asked` gets its WAITs.
+static int node_with_air(const char *folder, std::vector<std::string> args, int in, const char *first,
+                         std::string *asked = nullptr, unsigned long long answer = 0) {
+    std::string path = (g_dir / (std::string(folder) + ".air")).string();
     sockaddr_un addr{};
     addr.sun_family = AF_UNIX;
-    strncpy(addr.sun_path, (g_dir / "air").c_str(), sizeof addr.sun_path - 1);
+    strncpy(addr.sun_path, path.c_str(), sizeof addr.sun_path - 1);
     int door = socket(AF_UNIX, SOCK_STREAM, 0);
     TEST_ASSERT_EQUAL(0, bind(door, (sockaddr *)&addr, sizeof addr));
     TEST_ASSERT_EQUAL(0, listen(door, 1));
-    pid_t child = node_start("con4", {"--scene=console", "--clock=sim:unix:" + (g_dir / "air").string(), "--at=0,4,5"},
-                             file_with("con4", "@1005 x\n"));
+    args.push_back("--clock=sim:unix:" + path);
+    pid_t child = node_start(folder, args, in);
     pollfd waiting{door, POLLIN, 0};
     int air = poll(&waiting, 1, 20000) == 1 ? accept(door, nullptr, nullptr) : -1;
     close(door);
@@ -264,12 +278,20 @@ static void test_with_an_air_the_time_of_a_console_line_counts_in_the_airs_clock
     timeval limit{20, 0};  // a node that says nothing for 20 s ends the check
     setsockopt(air, SOL_SOCKET, SO_RCVTIMEO, &limit, sizeof limit);
     FILE *from_node = fdopen(air, "r");
-    dprintf(air, "GO 1000000\n");
+    dprintf(air, "GO %s\n", first);
     char line[64];
-    for (unsigned long long until; fgets(line, sizeof line, from_node) && sscanf(line, "WAIT %llu", &until) == 1;)
-        dprintf(air, "GO %llu\n", until);
+    for (unsigned long long until; fgets(line, sizeof line, from_node) && sscanf(line, "WAIT %llu", &until) == 1;) {
+        if (asked) *asked += std::to_string(until) + " ";
+        dprintf(air, "GO %llu\n", answer ? answer : until);
+    }
     fclose(from_node);
-    TEST_ASSERT_EQUAL(0, unit_child::finish(child));
+    return unit_child::finish(child);
+}
+
+// The node's time 0 is air time 1 s.
+static void test_with_an_air_the_time_of_a_console_line_counts_in_the_airs_clock() {
+    TEST_ASSERT_EQUAL(0, node_with_air("con4", {"--scene=console", "--at=0,4,5"}, file_with("con4", "@1005 x\n"),
+                                       "1000000"));
     TEST_ASSERT_EQUAL_STRING("0=;4=;5=x\n;5001", file_of("con4", "got").c_str());
 }
 
@@ -297,6 +319,51 @@ static void test_a_timed_line_that_comes_in_pieces_is_collected() {
     TEST_ASSERT_EQUAL(2, written);
     TEST_ASSERT_EQUAL(0, unit_child::finish(child));
     assert_line_not_before("con6", "abc\n", 300);
+}
+
+// ---- --clock_start_ms: the node's clock starts there, each check is a node of its own ----------------
+static void test_the_simulated_clock_and_its_wall_time_start_at_clock_start_ms() {
+    TEST_ASSERT_EQUAL(0, node("clk1", {"--scene=clock", "--clock=sim", "--clock_start_ms=5000"}));
+    TEST_ASSERT_EQUAL_STRING("5000000 1767225605000000;5002000", file_of("clk1", "got").c_str());
+    TEST_ASSERT_EQUAL(0, node("clk0", {"--scene=clock", "--clock=sim"}));
+    TEST_ASSERT_EQUAL_STRING("0 1767225600000000;2000", file_of("clk0", "got").c_str());
+}
+
+static void test_the_real_clock_starts_at_clock_start_ms() {
+    TEST_ASSERT_EQUAL(0, node("clk2", {"--scene=clock", "--clock_start_ms=5000"}));
+    TEST_ASSERT_GREATER_OR_EQUAL_UINT64(5000000, strtoull(file_of("clk2", "got").c_str(), nullptr, 10));
+}
+
+// The node starts at air time 1000 us with its own clock at 5 s: its sleep of 2000 us ends at air time 3000 us.
+static void test_with_an_air_clock_start_ms_moves_the_nodes_time_and_not_the_airs() {
+    std::string asked;
+    TEST_ASSERT_EQUAL(0, node_with_air("clk3", {"--scene=clock", "--clock_start_ms=5000"}, -1, "1000", &asked));
+    TEST_ASSERT_EQUAL_STRING("3000 ", asked.c_str());
+    TEST_ASSERT_EQUAL_STRING("5000000 1767225605000000;5002000", file_of("clk3", "got").c_str());
+}
+
+// The air leaves the time up to 10000 us free: the node's sleep ends before that, so it does not ask.
+static void test_with_clock_start_ms_the_airs_free_time_is_used_without_asking() {
+    std::string asked;
+    TEST_ASSERT_EQUAL(0, node_with_air("clk3f", {"--scene=clock", "--clock_start_ms=5000"}, -1, "1000 10000", &asked));
+    TEST_ASSERT_EQUAL_STRING("", asked.c_str());
+    TEST_ASSERT_EQUAL_STRING("5000000 1767225605000000;5002000", file_of("clk3f", "got").c_str());
+}
+
+static void test_with_an_air_and_clock_start_ms_a_console_line_counts_in_the_airs_clock() {
+    TEST_ASSERT_EQUAL(0, node_with_air("clk3c", {"--scene=console", "--at=0,4,5", "--clock_start_ms=5000"},
+                                       file_with("clk3c", "@1005 x\n"), "1000000"));
+    TEST_ASSERT_EQUAL_STRING("0=;4=;5=x\n;5001", file_of("clk3c", "got").c_str());
+}
+
+static void test_an_answer_of_the_air_before_the_nodes_start_ends_the_node() {
+    TEST_ASSERT_EQUAL(69, node_with_air("clk4", {"--scene=clock", "--clock_start_ms=5000"}, -1, "1000", nullptr, 999));
+    std::string said = file_of("clk4", "err");
+    TEST_ASSERT_NOT_NULL_MESSAGE(strstr(said.c_str(), "no valid GO line from the air"), said.c_str());
+}
+
+static void test_a_clock_start_ms_below_zero_is_refused() {
+    TEST_ASSERT_EQUAL(64, node("clk5", {"--scene=clock", "--clock=sim", "--clock_start_ms=-1"}));
 }
 
 int main(int argc, char **args) {
@@ -335,6 +402,13 @@ int main(int argc, char **args) {
     RUN_TEST(test_with_an_air_the_time_of_a_console_line_counts_in_the_airs_clock);
     RUN_TEST(test_an_at_sign_without_digits_and_a_blank_or_inside_a_line_is_no_time);
     RUN_TEST(test_a_timed_line_that_comes_in_pieces_is_collected);
+    RUN_TEST(test_the_simulated_clock_and_its_wall_time_start_at_clock_start_ms);
+    RUN_TEST(test_the_real_clock_starts_at_clock_start_ms);
+    RUN_TEST(test_with_an_air_clock_start_ms_moves_the_nodes_time_and_not_the_airs);
+    RUN_TEST(test_with_clock_start_ms_the_airs_free_time_is_used_without_asking);
+    RUN_TEST(test_with_an_air_and_clock_start_ms_a_console_line_counts_in_the_airs_clock);
+    RUN_TEST(test_an_answer_of_the_air_before_the_nodes_start_ends_the_node);
+    RUN_TEST(test_a_clock_start_ms_below_zero_is_refused);
     int failed = UNITY_END();
     std::filesystem::remove_all(dir);
     return failed;

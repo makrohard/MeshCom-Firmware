@@ -1,5 +1,5 @@
 // The node's side of the simulated air's clock, on a unix socket, all times in the air's microseconds:
-//   air:  GO <now> <free>   once at connect (the node's time 0) and when the time the node waits for is reached
+//   air:  GO <now> <free>   once at connect (the node's start) and when the time the node waits for is reached
 //   node: WAIT <until>      the node is at <until> (or sleeps until then) and blocks for GO
 // Up to, not including, <free> the node moves its clock without asking: the air promises that nothing reaches
 // the node's radio before then. After the node wrote to its radio it says WAIT <its time now> before its clock
@@ -16,7 +16,8 @@
 
 namespace {
 FILE *g_in = nullptr, *g_out = nullptr;
-uint64_t g_base_us = 0;  // air time when this node started
+uint64_t g_base_us = 0;   // air time when this node started
+uint64_t g_start_us = 0;  // node time at that moment: --clock_start_ms
 void (*g_before_wait)(void *) = nullptr;
 void *g_before_wait_ctx = nullptr;
 
@@ -38,9 +39,11 @@ uint64_t read_go() {
     return air_us;
 }
 
+uint64_t air_time(uint64_t node_us) { return g_base_us + (node_us - g_start_us); }
+
 uint64_t wait_until(uint64_t node_us) {
-    if (fprintf(g_out, "WAIT %" PRIu64 "\n", g_base_us + node_us) < 0 || fflush(g_out) != 0) lost("the air is gone");
-    return read_go() - g_base_us;
+    if (fprintf(g_out, "WAIT %" PRIu64 "\n", air_time(node_us)) < 0 || fflush(g_out) != 0) lost("the air is gone");
+    return read_go() - g_base_us + g_start_us;
 }
 
 uint64_t ask(uint64_t now_us, uint64_t want_us, void *) {
@@ -49,7 +52,7 @@ uint64_t ask(uint64_t now_us, uint64_t want_us, void *) {
         g_radio_wrote = false;
         wait_until(now_us);
     }
-    return g_base_us + want_us < g_free_us ? want_us : wait_until(want_us);
+    return air_time(want_us) < g_free_us ? want_us : wait_until(want_us);
 }
 }  // namespace
 
@@ -64,10 +67,11 @@ extern "C" void port_clock_client_start(const char *unix_path) {
     g_out = fdopen(dup(fd), "w");
     if (!g_in || !g_out) lost("cannot open the clock socket");
     g_base_us = read_go();
+    g_start_us = port_peek_us();
     port_clock_set_grant(ask, nullptr);
 }
 
-extern "C" uint64_t port_air_us(void) { return g_base_us + port_peek_us(); }
+extern "C" uint64_t port_air_us(void) { return air_time(port_peek_us()); }
 
 extern "C" void port_clock_before_wait(void (*fn)(void *), void *ctx) {
     g_before_wait = fn;

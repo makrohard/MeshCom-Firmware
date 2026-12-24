@@ -30,8 +30,8 @@ void port_mac(uint8_t mac[6]);              /* the node's hardware address: made
 void port_restart(void);                    /* ESP.restart(): start the same program again, same arguments */
 
 /* ---- the one clock --------------------------------------------------------------------------- */
-/* Microseconds since the node started. --clock=real follows the PC; --clock=sim is simulated time:
- * it moves only when the node waits (and 1 us per reading). */
+/* Microseconds since the node started, plus --clock_start_ms. --clock=real follows the PC; --clock=sim
+ * is simulated time: it moves only when the node waits (and 1 us per reading). */
 uint64_t port_now_us(void);
 int port_clock_is_sim(void);
 /* The same time without the cost of a reading, for the port's own waiting (a held console line): a

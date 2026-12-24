@@ -181,11 +181,12 @@ PortTask *self_or_die() {
 extern "C" {
 
 // ---- clock ----
-void port_clock_setup(int sim, int64_t epoch_us, uint64_t read_cost_us) {  // from port_init()
+void port_clock_setup(int sim, int64_t epoch_us, uint64_t read_cost_us, uint64_t start_us) {  // from port_init()
     g_sim = sim != 0;
     g_epoch_us = epoch_us;
     g_read_cost_us = read_cost_us;
-    g_t0 = SteadyClock::now();
+    g_sim_now = start_us;
+    g_t0 = SteadyClock::now() - std::chrono::microseconds(start_us);
 }
 
 int port_clock_is_sim(void) { return g_sim; }
