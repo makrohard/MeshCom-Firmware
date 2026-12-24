@@ -17,6 +17,8 @@ static void restart_before_the_wrap(void *) {
 
 int main(int argc, char **argv) {
     port_init(argc, argv);
+    port_conf_known("dir seed clock epoch clock_read_us clock_start_ms hang_s loop_step_us serial# net_addr net_off "
+                    "net_port_# radio radio_password_file");
     if (port_radio_init) port_radio_init();
     port_sched_start("loopTask");
     port_task_create(restart_before_the_wrap, nullptr, "wrap", 1);

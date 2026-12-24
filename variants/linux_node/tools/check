@@ -5,9 +5,10 @@
 
 quick, on every commit: this repository holds only new paths of MeshCom's tree; its platformio.ini adds
 only environments of its own; the size ceilings; no part but the core reads the PC's clock or random
-source; node, air and unit checks build in MeshCom's own way; the framework files the node copies carry
-the patches of MeshCom's board builds; the proofs on the built node (the replay of two meshes and
-every checks/*.py); and at the end MeshCom's checkout is unchanged but for our paths.
+source; the node's list of options names what the parts read; node, air and unit checks build in
+MeshCom's own way; the framework files the node copies carry the patches of MeshCom's board builds; the
+proofs on the built node (the replay of two meshes and every checks/*.py); and at the end MeshCom's
+checkout is unchanged but for our paths.
 full, on every move of the pin: quick, then one of MeshCom's own board environments still builds with
 our folder in its tree, and the proofs of the radio part run the node against the real bridge BINARY and
 against simulated LoRaHAM daemons from a loraham-pi-control CHECKOUT (`full` fails without either).
@@ -33,6 +34,19 @@ OUR_SECTIONS = r"env:(linux_\w+|native_softnode)"
 # Rule of port.h: time and randomness of a node come from the core alone.
 NODE_PARTS_OUTSIDE_CORE = ("net", "store", "radio")
 PC_CLOCK_OR_RANDOM = r"clock_gettime|std::chrono|random_device|getrandom|urandom|arc4random"
+# The node's options are one list, in core/src/main.cpp. A part reads an option by its name in quotes.
+# The lines that name port_conf without one, and the listed name two of them stand for. port_init() takes
+# the folder itself.
+OPTION_READ = r"\bport_conf(?:_int)?\(\s*"
+OPTION_LINES = (
+    ("core/include/port.h", "ports and paths only from port_conf();", None),
+    ("core/include/port.h", "const char *port_conf(const char *key, const char *dflt);", None),
+    ("core/include/port.h", "long port_conf_int(const char *key, long dflt);", None),
+    ("core/src/instance.cpp", "const char *port_conf(const char *key, const char *dflt) {", None),
+    ("core/src/instance.cpp", "long port_conf_int(const char *key, long dflt) {", None),
+    ("core/src/serial.cpp", 'port_conf(("serial" + std::to_string(_nr)).c_str(), "")', "serial#"),
+    ("net/src/net_node.cpp", "port_conf_int(name, port)", "net_port_#"),
+)
 THEIR_BOARD = "E22-DevKitC"  # the board environment `full` builds beside ours
 # The copied framework files that MeshCom's board builds patch (build.py, point 1), and the patches' mark.
 PATCHED_COPIES, PATCH_MARK = ("WiFiClient.cpp", "WiFiUdp.cpp"), "MESHCOM-PATCH"
@@ -79,6 +93,32 @@ def clock_faults(folder):
                     if re.search(PC_CLOCK_OR_RANDOM, line):
                         faults.append(f"{path.relative_to(folder)}:{number}: {line.strip()}")
     return faults
+
+
+def option_faults(folder):
+    """Options a part reads that the node's list does not name, reads the list cannot be held against,
+    listed names that nobody reads, and listed names without a line in the README."""
+    call = re.search(r"port_conf_known\(([^;]*)\);", (folder / "core/src/main.cpp").read_text())
+    listed = set(" ".join(re.findall(r'"([^"]*)"', call.group(1) if call else "")).split())
+    read, faults = {"dir": "core/src/instance.cpp"}, []
+    for part in ("core", *NODE_PARTS_OUTSIDE_CORE):
+        for path in sorted((folder / part).rglob("*")):
+            if path.suffix in (".h", ".cpp"):
+                where = path.relative_to(folder).as_posix()
+                for number, line in enumerate(path.read_text(errors="replace").splitlines(), 1):
+                    names = re.findall(OPTION_READ + r'"(\w+)"', line)
+                    if len(names) < len(re.findall(OPTION_READ, line)):
+                        stand_for = [name for file, text, name in OPTION_LINES if file == where and text in line]
+                        if not stand_for:
+                            faults.append(f"{where}:{number}: an option is read by no name in quotes: {line.strip()}")
+                        names += [name for name in stand_for if name]
+                    read.update(dict.fromkeys(names, where))
+    faults += [f"{where}: reads {name}, which the list in core/src/main.cpp does not name"
+               for name, where in sorted(read.items()) if name not in listed]
+    faults += [f"core/src/main.cpp: the list names {name}, which no part reads" for name in sorted(listed - set(read))]
+    readme = (folder / "README.md").read_text()
+    return faults + [f"README.md: no line for --{name}" for name in sorted(listed)
+                     if f"`--{name}=".replace("#=", "<") not in readme]
 
 
 def changed_theirs(firmware):
@@ -177,6 +217,7 @@ def main():
     run.command("size ceilings", [sys.executable, FOLDER / "tools/size.py"])
     run.command("the rules above fail on a broken setup", [sys.executable, FOLDER / "checks/check_rules.py"])
     run.step("no part but the core reads the PC's clock or random source", clock_faults(FOLDER))
+    run.step("the node's list of options names what the parts read, and the README each of them", option_faults(FOLDER))
     if run.failed:
         return 1
 

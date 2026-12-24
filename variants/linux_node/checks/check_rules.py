@@ -7,6 +7,7 @@ import importlib.machinery
 import importlib.util
 import io
 import os
+import shutil
 import signal
 import subprocess
 import sys
@@ -186,6 +187,52 @@ class ClockAndRandom(unittest.TestCase):
             self.assertEqual(check.clock_faults(folder), [])
             (folder / "store/bad.cpp").write_text("int a;\nint fd = open(\"/dev/urandom\", 0);\n")
             self.assertEqual(check.clock_faults(folder), ['store/bad.cpp:2: int fd = open("/dev/urandom", 0);'])
+
+
+class Options(unittest.TestCase):
+    def setUp(self):
+        self.folder = Path(tempfile.mkdtemp())
+        for part in ("net", "store", "radio"):
+            (self.folder / part).mkdir()
+        self.write("core/src/main.cpp", 'port_conf_known("dir seed serial# "\n                "net_off");\n')
+        self.write("core/src/instance.cpp", 'long seed = port_conf_int("seed", 1), off = port_conf_int( "net_off", 0);\n')
+        self.write("core/src/serial.cpp", 'open(port_conf(("serial" + std::to_string(_nr)).c_str(), ""));\n')
+        self.write("README.md", "`--dir=<folder>` `--seed=<n>` `--serial<n>=<path>` `--net_off=<0 or 1>`\n")
+
+    def tearDown(self):
+        shutil.rmtree(self.folder)
+
+    def write(self, name, text):
+        path = self.folder / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text)
+
+    def test_a_list_that_names_what_is_read_passes(self):
+        self.assertEqual(check.option_faults(self.folder), [])
+
+    def test_an_option_a_part_reads_and_the_list_does_not_name_is_named(self):
+        self.write("store/new.cpp", 'int a;\nconst char *v = port_conf("new_key", "");\n')
+        self.assertEqual(check.option_faults(self.folder),
+                         ["store/new.cpp: reads new_key, which the list in core/src/main.cpp does not name"])
+
+    def test_an_option_read_through_a_variable_is_named_with_its_line(self):
+        # The line is the one the rule lets pass in net/src/net_node.cpp: it passes there and nowhere else.
+        self.write("store/new.cpp", 'int a;\nlong v = port_conf_int(name, port) + port_conf_int("seed", 0);\n')
+        self.assertEqual(check.option_faults(self.folder), [
+            'store/new.cpp:2: an option is read by no name in quotes: '
+            'long v = port_conf_int(name, port) + port_conf_int("seed", 0);'])
+
+    def test_a_listed_name_nobody_reads_is_named(self):
+        self.write("core/src/serial.cpp", "// no serial line\n")
+        self.write("core/src/instance.cpp", 'long seed = port_conf_int("seed", 1);\n')
+        self.assertEqual(check.option_faults(self.folder), [
+            "core/src/main.cpp: the list names net_off, which no part reads",
+            "core/src/main.cpp: the list names serial#, which no part reads"])
+
+    def test_a_listed_name_without_a_line_in_the_readme_is_named(self):
+        self.write("README.md", "`--dir=<folder>` `--seeds=<n>` `--serial1=<path>` `--net_off=<0 or 1>`\n")
+        self.assertEqual(check.option_faults(self.folder),
+                         ["README.md: no line for --seed", "README.md: no line for --serial#"])
 
 
 class Size(unittest.TestCase):

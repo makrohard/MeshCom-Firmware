@@ -17,15 +17,31 @@ Built on x86-64 and on aarch64 (Debian 13 userland, in emulation; not on a Raspb
 the unit checks and a mesh of two nodes ran, not the whole of `tools/check`.
 
 ## Start a node
-    meshcom-node --dir=<folder> [--seed=<n>] [--clock=real|sim|sim:unix:<path>] [--<key>=<value> ...]
+    meshcom-node --dir=<folder> [--<option>=<value> ...]
 
-One node is one process with its own folder; a second node needs a second folder. More settings go in
-`<folder>/node.conf`, one `key=value` per line. `core/include/port.h` lists what every part gets from the core.
-`--hang_s=<n>` (default 60, 0 = off; real clock only): a node whose running task has not let go for n
-seconds in a row writes `node: task <name> has not let go for <n> s` and ends with exit 70. The line is
-left out when the node's error output is a full pipe.
-`--clock_start_ms=<n>` (default 0): the node's clock starts at n milliseconds, not at 0. It is there for
-the checks; a node that restarts starts at 0 again.
+One node is one process with its own folder; a second node needs a second folder. An option can also be a
+line `<option>=<value>` of `<folder>/node.conf`; the command line wins. A name that is not in this table
+ends the start with exit 64 and the name. That holds for `node.conf` too: a line that no part read was
+taken without a word before, now it ends the start.
+
+| Option | Part | Meaning |
+|---|---|---|
+| `--dir=<folder>` | core | The node's folder, made when it is missing. Needed, on the command line. |
+| `--seed=<n>` | core | Start of the node's random numbers. Default: from the PC's random source; 1 under a simulated clock. |
+| `--clock=<kind>` | core | `real` (default) follows the PC's clock. `sim` is simulated time: it moves only when the node waits. `sim:unix:<path>` is simulated time that moves only as far as the simulated air at that socket allows. |
+| `--epoch=<s>` | core | The date a simulated clock starts at, in seconds since 1970. Default 1767225600 (2026-01-01T00:00:00Z). |
+| `--clock_read_us=<n>` | core | Microseconds one reading of a simulated clock costs. Default 1. |
+| `--clock_start_ms=<n>` | core | The node's clock starts at n milliseconds, not at 0 (default). It is there for the checks; a node that restarts starts at 0 again. |
+| `--hang_s=<n>` | core | Default 60, 0 = off; real clock only. A node whose running task has not let go for n seconds in a row writes `node: task <name> has not let go for <n> s` and ends with exit 70. The line is left out when the node's error output is a full pipe. |
+| `--loop_step_us=<n>` | core | Microseconds one pass of the firmware's `loop()` costs the node. Default 1000. |
+| `--serial<n>=<path>` | core | What `Serial1` or `Serial2` is connected to: a device, a FIFO or a file (`core/STUBS.md`). Default: nothing. |
+| `--net_addr=<ipv4>` | net | The node's own address. Default: every address of the PC (`net/include/net_node.h`). |
+| `--net_port_<port>=<n>` | net | The node listens on port n where the firmware asks for `<port>`. |
+| `--net_off=<0 or 1>` | net | 1 keeps the node offline. Default 0; 1 under a simulated clock. |
+| `--radio=<where>` | radio | The air or the bridge: `unix:<path>` or `tcp:<ipv4>:<port>` (`radio/SEAM.md`). Default: no radio. |
+| `--radio_password_file=<path>` | radio | The file with the bridge's password. Default: no password. |
+
+`core/include/port.h` lists what every part gets from the core.
 
 The console is the node's standard input and output. A console line `@<ms> <text>` (a whole number, one
 blank) is held until the node's clock shows `<ms>` milliseconds; then the firmware reads `<text>` as if it

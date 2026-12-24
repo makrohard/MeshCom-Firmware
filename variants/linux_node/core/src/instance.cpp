@@ -56,7 +56,7 @@ uint64_t next_u64() {
 
 void set_pair(const std::string &pair, bool overwrite) {
     size_t eq = pair.find('=');
-    if (eq == std::string::npos || eq == 0) usage(("not key=value: " + pair).c_str());
+    if (eq == std::string::npos || eq == 0 || pair.find_first_of(" #") < eq) usage(("not key=value: " + pair).c_str());
     std::string key = pair.substr(0, eq);
     if (overwrite || !g_conf.count(key)) g_conf[key] = pair.substr(eq + 1);
 }
@@ -127,6 +127,16 @@ long port_conf_int(const char *key, long dflt) {
     long v = strtol(it->second.c_str(), &end, 0);
     if (it->second.empty() || *end) usage(("not a number: --" + it->first + "=" + it->second).c_str());
     return v;
+}
+
+void port_conf_known(const char *names) {
+    const std::string list = std::string(" ") + names + " ";
+    for (const auto &[key, value] : g_conf) {
+        size_t stem = key.find_last_not_of("0123456789") + 1;
+        bool known = list.find(" " + key + " ") != std::string::npos ||
+                     (stem < key.size() && list.find(" " + key.substr(0, stem) + "# ") != std::string::npos);
+        if (!known) usage(("unknown option: " + key + " (command line or node.conf). The options: " + names).c_str());
+    }
 }
 
 const char *port_dir(void) { return g_dir.c_str(); }

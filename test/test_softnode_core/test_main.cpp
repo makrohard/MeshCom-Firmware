@@ -245,10 +245,15 @@ static int shutdown_scene() {
 // sleep = every task sleeps. It ends with 0 after --for_s real seconds, unless the guard ends it before.
 // console = console_scene(), restart = restart_scene(), clock = clock_scene(), pipe = pipe_scene(),
 // tasks = tasks_scene(), shutdown = shutdown_scene().
+// known = the node names its options as the real node's main() does, with a short list, and ends with 0.
 static int scene(int argc, char **argv) {
     port_init(argc, argv);
     port_sched_start("main");
     std::string name = port_conf("scene", "");
+    if (name == "known") {
+        port_conf_known("dir seed scene serial# net_port_#");
+        _exit(0);
+    }
     if (name == "console") _exit(console_scene());
     if (name == "restart") _exit(restart_scene());
     if (name == "clock") _exit(clock_scene());
@@ -529,6 +534,40 @@ static void test_a_clock_start_ms_below_zero_is_refused() {
     TEST_ASSERT_EQUAL(64, node("clk5", {"--scene=clock", "--clock=sim", "--clock_start_ms=-1"}));
 }
 
+static void assert_start_ends_naming(const char *folder, const char *option, const char *named) {
+    TEST_ASSERT_EQUAL_MESSAGE(64, node(folder, {"--scene=known", option}), option);
+    std::string said = file_of(folder, "err");
+    TEST_ASSERT_NOT_NULL_MESSAGE(strstr(said.c_str(), named), said.c_str());
+}
+
+static void test_an_argument_of_no_listed_name_ends_the_start_with_the_name() {
+    assert_start_ends_naming("opt1", "--sead=5", "unknown option: sead (");
+    const char *list = ". The options: dir seed scene serial# net_port_#\n";
+    TEST_ASSERT_NOT_NULL_MESSAGE(strstr(file_of("opt1", "err").c_str(), list), "the line ends with the list");
+}
+
+static void test_a_line_of_node_conf_of_no_listed_name_ends_the_start_with_the_name() {
+    std::filesystem::create_directories(g_dir / "opt2");
+    std::ofstream(g_dir / "opt2/node.conf") << "seed=5\nsead=5\n";
+    assert_start_ends_naming("opt2", "--serial1=/dev/null", "unknown option: sead (");
+}
+
+static void test_listed_names_and_a_listed_name_with_a_number_start() {
+    TEST_ASSERT_EQUAL(0, node("opt3", {"--scene=known", "--serial1=/dev/null", "--net_port_80=8080"}));
+}
+
+static void test_a_name_with_a_number_needs_its_number_and_nothing_else() {
+    assert_start_ends_naming("opt4", "--serial=x", "unknown option: serial (");
+    assert_start_ends_naming("opt5", "--net_port_x=1", "unknown option: net_port_x (");
+    assert_start_ends_naming("opt6", "--net_port_80x=1", "unknown option: net_port_80x (");
+    assert_start_ends_naming("opt7", "--seed1=1", "unknown option: seed1 (");
+}
+
+static void test_a_name_with_a_blank_or_a_number_sign_is_no_name() {
+    assert_start_ends_naming("opt8", "--dir seed=1", "not key=value: dir seed=1");
+    assert_start_ends_naming("opt9", "--serial#=x", "not key=value: serial#=x");
+}
+
 int main(int argc, char **args) {
     for (int i = 1; i < argc; i++)
         if (!strncmp(args[i], "--scene=", 8)) return scene(argc, args);
@@ -580,6 +619,11 @@ int main(int argc, char **args) {
     RUN_TEST(test_with_an_air_and_clock_start_ms_a_console_line_counts_in_the_airs_clock);
     RUN_TEST(test_an_answer_of_the_air_before_the_nodes_start_ends_the_node);
     RUN_TEST(test_a_clock_start_ms_below_zero_is_refused);
+    RUN_TEST(test_an_argument_of_no_listed_name_ends_the_start_with_the_name);
+    RUN_TEST(test_a_line_of_node_conf_of_no_listed_name_ends_the_start_with_the_name);
+    RUN_TEST(test_listed_names_and_a_listed_name_with_a_number_start);
+    RUN_TEST(test_a_name_with_a_number_needs_its_number_and_nothing_else);
+    RUN_TEST(test_a_name_with_a_blank_or_a_number_sign_is_no_name);
     int failed = UNITY_END();
     std::filesystem::remove_all(dir);
     return failed;

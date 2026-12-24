@@ -26,6 +26,7 @@ extern "C" {
 void port_init(int argc, char **argv);
 const char *port_conf(const char *key, const char *dflt);
 long port_conf_int(const char *key, long dflt);
+void port_conf_known(const char *names);    /* a setting of no name in this list ends the start; serial# = serial<n> */
 const char *port_dir(void);                 /* the node's folder, exists after port_init() */
 void port_mac(uint8_t mac[6]);              /* the node's hardware address: made once, kept in <dir>/mac */
 void port_restart(void);                    /* start the same program again, same arguments, clock at 0 */

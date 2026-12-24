@@ -14,6 +14,11 @@ class Folder(softnode.Case):
         self.assertEqual(refused.returncode, 64)
         self.assertIn(b"--dir is missing", refused.stderr)
 
+    def test_an_option_no_part_reads_ends_the_start_with_its_name(self):
+        misspelt = self.start("misspelt", "--net_off=1", "--sead=5")
+        self.assertEqual(misspelt.wait(timeout=20), 64)
+        self.assertIn("node: unknown option: sead (", (self.work / "misspelt.err").read_text())
+
     def test_a_folder_takes_one_node(self):
         first = self.start("first", "--net_off=1", folder="node")
         self.assertTrue(self.wait_line("first.out", READY, 30))
