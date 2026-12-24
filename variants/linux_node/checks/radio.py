@@ -26,7 +26,10 @@ STOPS = itertools.count(1)  # numbers the stop lines of say()
 FRAME_OF_A = "21c990fcd9525858304141412d313e2a21313030302e30304e2f30323030302e303045232f4e310027880b3c29a7617e"
 
 
-class Radio(softnode.Case):
+class Bridges(softnode.Case):
+    """What a proof with bridges, simulated daemons and nodes behind them needs; no test of its own, so
+    another proof file can take it without running the tests below a second time."""
+
     def program(self, name, command, stdin=subprocess.DEVNULL):
         """Start a program that is not a node; its output goes to self.work/<name>.out. It is asked to
         end when the test ends (SIGTERM, after 5 s SIGKILL), so that it can take its sockets along."""
@@ -107,6 +110,8 @@ class Radio(softnode.Case):
     def count(self, file, text):
         return (self.work / file).read_text(errors="replace").count(text)
 
+
+class Radio(Bridges):
     # --- the start settings: no bridge needed ---
 
     def test_radio_settings_that_cannot_work(self):
