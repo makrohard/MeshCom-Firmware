@@ -6,7 +6,10 @@
 #
 # The link A-B is slow (a quarter of a second in each direction), the link C-B is not.
 # B hears A and C equally strong.
-# A hears B weaker than B hears A: every direction has its own signal values.
+# A hears B weaker than B hears A: every direction has its own signal values; A and B show them in
+# their lists of heard stations (--mheard).
+# At 40 s A sends a text and C another one a tenth of a second later, while A's frame is on the air:
+# C does not hear A, so both frames are lost at B.
 seed 33
 node A
 node B start=2470
@@ -20,12 +23,16 @@ run {node_bin} --dir={dir}/{node} --clock=sim:unix:{dir}/{node}.clock --radio=un
 args A --seed={seed}01
 input A --setcall XX0AA-1
 input A --setinfo on
+input A @40000 ::hello from A
+input A @55000 --mheard
 args B --seed={seed}02
 input B --setcall XX0AB-1
 input B --setinfo on
+input B @55000 --mheard
 args C --seed={seed}03
 input C --setcall XX0AC-1
 input C --setinfo on
+input C @40100 ::hello from C
 
 expect 6 air.log UP
 expect 1+ air.log RX B from=A rssi_cdbm=-8300 snr_cdb=700
@@ -33,3 +40,5 @@ expect 1+ air.log RX A from=B rssi_cdbm=-9700 snr_cdb=300
 expect 1+ air.log RX B from=C rssi_cdbm=-8300 snr_cdb=700
 expect 0 air.log RX C from=A
 expect 0 air.log RX A from=C
+expect 1 A.out [MH] call=XX0AB-1 rssi=-97dBm snr=3dB
+expect 1 B.out [MH] call=XX0AA-1 rssi=-83dBm snr=7dB

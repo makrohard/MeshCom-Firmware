@@ -1,5 +1,6 @@
 """Proofs of what a link line gives, on real nodes: a check runs meshes/hidden3.mesh and reads the
 run's air.log; a control is the same mesh with one value changed, which must show in the log."""
+import re
 import unittest
 
 import air_runner
@@ -18,6 +19,15 @@ def delays_us(log, sender, receiver):
         elif what == "RX" and node == receiver and f"from={sender}" in more:
             delays.append(int(time_us) - ends[more[0]])
     return delays
+
+
+def text_frame(log, sender):
+    """Of the frame in which `sender` puts its own text on the air (the mesh file's "hello from <sender>"):
+    its number, its first and its last microsecond."""
+    letters = f"hello from {sender}".encode().hex()
+    line = next(line for line in log if f" TX {sender} " in line and letters in line)
+    number, start_us = line.split()[3], int(line.split()[0])
+    return number, start_us, start_us + int(re.search(r" toa_us=(\d+) ", line).group(1))
 
 
 class Links(air_runner.Mesh):
@@ -50,6 +60,33 @@ class Links(air_runner.Mesh):
         log = (self.work / "mesh/run/air.log").read_text(encoding="utf-8")
         self.assertNotIn("rssi_cdbm=-9700", log)
         self.assertIn(" from=B rssi_cdbm=-9600 snr_cdb=300", log)
+        # The node shows what the air gave it: A's list of heard stations has the other value too.
+        self.assertIn("FAIL expect 1 A.out [MH] call=XX0AB-1 rssi=-97dBm snr=3dB   (found 0)", said)
+        heard = [line for line in (self.work / "mesh/run/A.out").read_text().splitlines() if "[MH] call=" in line]
+        self.assertEqual(len(heard), 1, heard)
+        self.assertIn(" rssi=-96dBm snr=3dB ", heard[0])
+
+    def test_two_senders_hidden_from_each_other_collide_at_the_node_between_them(self):
+        log = self.air_log(HIDDEN3)
+        (a, a_start, a_end), (c, c_start, _) = text_frame(log, "A"), text_frame(log, "C")
+        # First the overlap itself: should a later firmware send at other times, this line fails.
+        self.assertTrue(a_start < c_start < a_end, "C's text must start while A's is on the air")
+        for number, sender in ((a, "A"), (c, "C")):
+            self.assertEqual(len([line for line in log if f" LOST B {number} from={sender} why=collision" in line]), 1)
+            self.assertFalse([line for line in log if f" RX B {number} " in line])
+
+    def test_two_senders_that_hear_each_other_do_not_collide(self):
+        # Control: with a link between A and C, C finds the channel busy, waits, and B gets both texts.
+        link = "link C B rssi=-83 snr=7\n"
+        self.run_mesh(air_runner.changed(link, link + "link A C rssi=-90 snr=5\n", HIDDEN3))  # the file's expects fail
+        log = (self.work / "mesh/run/air.log").read_text(encoding="utf-8").splitlines()
+        (a, _, a_end), (c, c_start, _) = text_frame(log, "A"), text_frame(log, "C")
+        self.assertTrue([line for line in log if " BUSY C " in line and line.endswith(f" hears={a}")],
+                        "C must find the channel busy by A's text")
+        self.assertGreater(c_start, a_end)
+        for number in (a, c):
+            self.assertEqual(len([line for line in log if f" RX B {number} " in line]), 1)
+
 
 if __name__ == "__main__":
     unittest.main()
