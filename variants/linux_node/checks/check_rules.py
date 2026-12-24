@@ -1,0 +1,153 @@
+"""The controls of tools/check and tools/size.py: each rule must fail on a deliberately broken setup.
+
+  python3 variants/linux_node/checks/check_rules.py
+"""
+import importlib.machinery
+import importlib.util
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+TOOLS = Path(__file__).resolve().parents[1] / "tools"
+
+
+def load(name):
+    loader = importlib.machinery.SourceFileLoader(name.replace(".", "_"), str(TOOLS / name))
+    module = importlib.util.module_from_spec(importlib.util.spec_from_loader(loader.name, loader))
+    loader.exec_module(module)
+    return module
+
+
+check, size = load("check"), load("size.py")
+
+
+class Paths(unittest.TestCase):
+    def test_a_file_outside_our_two_places_is_named(self):
+        ours = ["variants/linux_node/PIN", "test/test_softnode_core/test_main.cpp"]
+        self.assertEqual(check.foreign_paths(ours), [])
+        self.assertEqual(check.foreign_paths(ours + ["platformio.ini", "variants/linux_nodes/x"]),
+                         ["platformio.ini", "variants/linux_nodes/x"])
+
+    def test_a_path_of_ours_in_meshcoms_tree_is_named(self):
+        self.assertEqual(check.taken_paths(["variants/t_deck/platformio.ini", "test/test_compress/a.cpp"]), [])
+        self.assertEqual(check.taken_paths(["variants/linux_node/platformio.ini"]),
+                         ["variants/linux_node/platformio.ini"])
+
+
+class Sections(unittest.TestCase):
+    THEIRS = ["[platformio]\n[env]\n[esp32]\n[env:native_extradio]\n", "[env:E22-DevKitC]\n"]
+
+    def test_environments_of_our_own_pass(self):
+        ours = "[env:linux_node]\nx = 1\n[env:linux_air]\n[env:native_softnode]\n"
+        self.assertEqual(check.section_faults(ours, self.THEIRS), [])
+
+    def test_a_section_that_would_change_their_builds_is_named(self):
+        for section in ("env", "platformio", "esp32", "env:native_extradio", "env:E22-DevKitC", "linux_base"):
+            with self.subTest(section=section):
+                self.assertTrue(check.section_faults(f"[env:linux_node]\n[{section}]\n", self.THEIRS))
+
+    def test_an_environment_name_they_took_is_named(self):
+        self.assertTrue(check.section_faults("[env:linux_node]\n", self.THEIRS + ["[env:linux_node]\n"]))
+
+
+class TheirCheckout(unittest.TestCase):
+    def setUp(self):
+        self.folder = tempfile.TemporaryDirectory()
+        self.repo = Path(self.folder.name)
+        self.git("init", "--quiet")
+        (self.repo / "platformio.ini").write_text("[platformio]\n")
+        (self.repo / ".gitignore").write_text(".pio\n")
+        self.git("add", ".")
+        self.git("-c", "user.name=t", "-c", "user.email=t@t", "commit", "--quiet", "-m", "theirs")
+
+    def tearDown(self):
+        self.folder.cleanup()
+
+    def git(self, *args):
+        subprocess.run(["git", "-C", str(self.repo), *args], check=True)
+
+    def write(self, name, text="x\n"):
+        (self.repo / name).parent.mkdir(parents=True, exist_ok=True)
+        (self.repo / name).write_text(text)
+
+    def test_our_paths_and_the_build_folder_are_no_change(self):
+        self.write("variants/linux_node/PIN")
+        self.write("test/test_softnode_core/test_main.cpp")
+        self.write(".pio/build/x.o")
+        self.assertEqual(check.changed_theirs(self.repo), [])
+
+    def test_a_touched_file_of_theirs_is_named(self):
+        self.write("platformio.ini", "[platformio]\nchanged = 1\n")
+        self.assertEqual(check.changed_theirs(self.repo), [" M platformio.ini"])
+
+    def test_a_new_file_outside_our_places_is_named(self):
+        self.write("src/left_behind.tmp")
+        self.assertEqual(check.changed_theirs(self.repo), ["?? src/left_behind.tmp"])
+
+    def test_overlay_puts_our_files_there_and_takes_old_ones_away(self):
+        with tempfile.TemporaryDirectory() as ours:
+            ours = Path(ours)
+            (ours / "variants/linux_node").mkdir(parents=True)
+            (ours / "variants/linux_node/PIN").write_text("new\n")
+            self.write("variants/linux_node/gone.txt")
+            self.write("test/test_softnode_old/test_main.cpp")
+            check.overlay(ours, self.repo, ["variants/linux_node/PIN"])
+            self.assertEqual((self.repo / "variants/linux_node/PIN").read_text(), "new\n")
+            self.assertFalse((self.repo / "variants/linux_node/gone.txt").exists())
+            self.assertFalse((self.repo / "test/test_softnode_old").exists())
+            self.assertTrue((self.repo / "platformio.ini").exists())
+
+
+class ClockAndRandom(unittest.TestCase):
+    def test_only_the_core_may_name_the_pcs_clock(self):
+        with tempfile.TemporaryDirectory() as folder:
+            folder = Path(folder)
+            for part in ("core", "net", "store", "radio"):
+                (folder / part).mkdir()
+            (folder / "core/sched.cpp").write_text("auto t = std::chrono::steady_clock::now();\n")
+            (folder / "net/ok.cpp").write_text("uint64_t t = port_now_us();\n")
+            self.assertEqual(check.clock_faults(folder), [])
+            (folder / "store/bad.cpp").write_text("int a;\nint fd = open(\"/dev/urandom\", 0);\n")
+            self.assertEqual(check.clock_faults(folder), ['store/bad.cpp:2: int fd = open("/dev/urandom", 0);'])
+
+
+class Size(unittest.TestCase):
+    def tree(self, folder, files):
+        for name, lines in files.items():
+            (folder / name).parent.mkdir(parents=True, exist_ok=True)
+            (folder / name).write_text("x\n" * lines)
+        return size.count(folder)
+
+    def test_lines_are_counted_per_row_without_checks_meshes_and_outside_code(self):
+        with tempfile.TemporaryDirectory() as folder:
+            lines, homeless = self.tree(Path(folder), {
+                "core/src/a.cpp": 10, "core/include/a.h": 5, "configuration.h": 2, "core/STUBS.md": 99,
+                "checks/core/t.py": 99, "meshes/m.py": 99, "air/third_party/b/c.cpp": 99, "air/src/air.cpp": 7,
+                "platformio.ini": 3, "build.py": 4, "tools/check": 6, "tools/size.py": 1})
+            self.assertEqual((lines["core"], lines["air and cable"], lines["build"], lines["check tools"]),
+                             (17, 7, 7, 7))
+            self.assertEqual((homeless, size.faults(lines, homeless)), ([], []))
+
+    def test_a_row_over_its_ceiling_is_named(self):
+        with tempfile.TemporaryDirectory() as folder:
+            lines, homeless = self.tree(Path(folder), {"radio/src/r.cpp": size.ROWS["radio"][0] + 1})
+            self.assertEqual(len(size.faults(lines, homeless)), 1)
+
+    def test_the_node_layer_has_a_ceiling_of_its_own(self):
+        with tempfile.TemporaryDirectory() as folder:
+            rows = {"core/a.cpp": 1850, "net/a.cpp": 800, "store/a.cpp": 550, "radio/a.cpp": 205}
+            lines, homeless = self.tree(Path(folder), rows)
+            self.assertEqual(size.faults(lines, homeless), [])
+            lines, homeless = self.tree(Path(folder), {"build.py": 96})
+            self.assertEqual(size.faults(lines, homeless), ["node layer: 3501 lines, ceiling 3500"])
+
+    def test_a_counted_file_in_no_row_is_named(self):
+        with tempfile.TemporaryDirectory() as folder:
+            lines, homeless = self.tree(Path(folder), {"gateway/new.cpp": 3})
+            self.assertEqual(size.faults(lines, homeless), ["gateway/new.cpp: belongs to no row of size.py"])
+
+
+if __name__ == "__main__":
+    unittest.main()

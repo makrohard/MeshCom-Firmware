@@ -1,0 +1,49 @@
+# MeshCom as a Linux program
+
+This folder builds MeshCom's own firmware sources, unchanged, as a normal Linux program (`meshcom-node`),
+and a simulated air (`meshcom-air`) on which many such nodes form a mesh on one PC. No display, no Bluetooth.
+Everything of it lies in `variants/linux_node/` and `test/test_softnode_*/`; no other file of MeshCom is
+changed, and no environment here is in `default_envs`.
+
+## Build
+In a checkout of MeshCom that holds these two paths:
+
+    pio run -e linux_node -e linux_air     # .pio/build/linux_node/meshcom-node, .pio/build/linux_air/meshcom-air
+    pio test -e native_softnode            # the unit checks
+
+Needs GCC, PlatformIO, and the development files of Mbed TLS and OpenSSL (libcrypto).
+
+## Start a node
+    meshcom-node --dir=<folder> [--seed=<n>] [--clock=real|sim|sim:unix:<path>] [--<key>=<value> ...]
+
+One node is one process with its own folder; a second node needs a second folder. More settings go in
+`<folder>/node.conf`, one `key=value` per line. `core/include/port.h` lists what every part gets from the core.
+
+## The parts
+| Folder | What it is |
+|---|---|
+| `core/` | the Arduino, FreeRTOS and ESP32 names MeshCom calls; the node's folder, clock, seed and tasks |
+| `net/` | network and web page on Linux sockets, address and ports per node |
+| `store/` | saved settings and files in the node's folder |
+| `radio/` | the node's side of the radio line (MeshCom's external-radio backend); `radio/SEAM.md` |
+| `air/` | the simulated air and the cable to a real bridge |
+| `tools/` | `check`, `size.py`, and `run_mesh.py`, which runs a mesh from one text file of `meshes/` |
+| `checks/` | the proofs `tools/check` runs |
+| `platformio.ini`, `build.py`, `configuration.h` | the three environments, what they need beyond the ini, the board profile |
+
+What is faked or missing and what that costs a user: the `STUBS.md` of each part. Licences of what is used
+unchanged: the `LICENCES.md` of each part. Our own files: MIT, as MeshCom.
+
+## Check
+    variants/linux_node/tools/check quick      # on every commit
+    variants/linux_node/tools/check full       # on every move of the pin
+
+The check clones MeshCom at the commit the file `PIN` names, copies this repository's two paths over it,
+builds there and runs the proofs. It fails when a path of ours exists in MeshCom's tree, when our
+`platformio.ini` names a section that is not an environment of ours, when a size ceiling is passed
+(`tools/size.py`), or when a file of MeshCom differs after build and proofs. `tools/check --help` has the rest.
+
+## Moving the pin
+New commit in `PIN`, build, add a stand-in for each new ESP32 name MeshCom uses (with its cost in the part's
+`STUBS.md`), compare `lib_deps` in `platformio.ini` with MeshCom's `[libs]` and `[esp32libs]`, then
+`tools/check full`.

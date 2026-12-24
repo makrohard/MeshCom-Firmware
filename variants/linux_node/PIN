@@ -1,0 +1,3 @@
+# What this folder is built and checked against: MeshCom's repository and the commit in it.
+# A pin moves only by the pin move routine (README.md). The framework package's pin is in platformio.ini.
+firmware https://github.com/icssw-org/MeshCom-Firmware 2d81b305d9deb5a622622c026133b196317507f1
