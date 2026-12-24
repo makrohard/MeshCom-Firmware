@@ -21,6 +21,7 @@ Every program a test starts is ended when the test ends, whatever happened in it
 """
 import itertools
 import os
+import re
 import shutil
 import socket
 import subprocess
@@ -71,6 +72,25 @@ class Case(unittest.TestCase):
                 stdin=stdin, stdout=out, stderr=err, cwd=self.work, env=dict(os.environ, TZ=zone) if zone else None)
         self.started.append(process)
         return process
+
+    def air(self, mesh):
+        """Starts the simulated air on the real clock with the mesh text `mesh`; back when it is ready. A
+        node X of the mesh finds its radio at unix:air/X.radio, and over TCP at the address in air/X.port.
+        The air writes what it carries to air/air.log."""
+        (self.work / "air").mkdir()
+        (self.work / "air.mesh").write_text(mesh)
+        with open(self.work / "air.out", "ab") as out:
+            self.started.append(subprocess.Popen(
+                [Path(AIR) / "meshcom-air", "--mesh", "air.mesh", "--dir", "air", "--clock", "real"],
+                stdout=out, stderr=subprocess.STDOUT, cwd=self.work))
+        self.seen("air.out", "air ready", 10)
+
+    def heard(self, node, text):
+        """Whether the node `node` of the mesh got a frame that holds the bytes `text` from the air. air.log
+        names a frame by its number: `TX G #4 ... hex=<the frame>`, `RX R #4 from=G ...`."""
+        log = (self.work / "air/air.log").read_text()
+        return any(f" RX {node} {number} " in log
+                   for number in re.findall(rf" TX \w+ (#\d+) .*hex=\w*{text.hex()}", log))
 
     def wait_line(self, file, text, seconds, count=1):
         """The `count`-th line of self.work/<file> that holds `text`, or None when `seconds` have passed.

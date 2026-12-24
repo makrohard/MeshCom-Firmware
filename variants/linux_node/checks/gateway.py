@@ -173,6 +173,53 @@ class Gateway(softnode.Case):
         self.assertNotIn(b"user ", servers.radio, "the APRS-IS login went to the radio's listener")
         self.assertTrue(servers.radio.startswith(b"XR"), "control: A never reached its radio listener")
 
+    @unittest.skipUnless(softnode.FULL, "takes about half a minute: in the full set only")
+    def test_gateway_passes_on_between_radio_and_server(self):
+        """G is a gateway with a radio, R has a radio and no network, B is a gateway without a radio.
+        R does not repeat (--mesh off): a repeating R answers G's HEY in the moment G sends B's text,
+        and R then loses that text."""
+        if not in_own_namespace(self):
+            return
+        self.air("node G\nnode R\nlink G R rssi=-90 snr=8\n")
+        servers = StandIns(self, softnode.address(9), int(time.time()))
+        g, b, web = softnode.address(1), softnode.address(2), softnode.free_port()
+        nodes = {"G": self.start("G", f"--net_addr={g}", f"--net_port_80={web}", "--radio=unix:air/G.radio"),
+                 "B": self.start("B", f"--net_addr={b}", f"--net_port_80={web}"),
+                 "R": self.start("R", "--net_off=1", "--radio=unix:air/R.radio")}
+        for name in nodes:
+            self.seen(f"{name}.out", READY, 30)
+        for name, call in (("G", "XX1GGG-1"), ("B", "XX1BBB-2")):
+            self.say(nodes[name], name, f"--setcall {call}", "--gateway on", "--setssid linux", "--setpwd linux")
+        for name in "GB":  # MeshCom restarts a node by itself after these settings
+            self.seen(f"{name}.out", READY, 60, count=2)
+        until(self, lambda: len(servers.nodes) == 2, 60, "the server stand-in did not hear from both gateways")
+        # R gets its call when G is back. R says HEY when it starts again, and G repeats that at once. R
+        # speaks when this is over: a text sent in the moment of G's repeat is lost for G.
+        self.say(nodes["R"], "R", "--mesh off", "--setcall XX1RRR-3")
+        self.seen("R.out", READY, 60, count=2)
+        self.say(nodes["R"], "R", "--setinfo on")  # R prints the texts it hears
+        until(self, lambda: self.heard("R", b"XX1RRR-3,XX1GGG-1>H"), 30, "R did not hear G repeat its HEY")
+
+        def at_server(call, text):
+            return any(d.startswith(b"DATA") and call in d and text in d for d in servers.server)
+
+        # Radio -> server: R has no network, so its text can reach the server only over the air and G.
+        self.assertFalse(at_server(b"XX1RRR-3", b"heard on the radio"), "control: the server has R's text before R said it")
+        self.say(nodes["R"], "R", "::heard on the radio")
+        until(self, lambda: at_server(b"XX1RRR-3", b"heard on the radio"), 30, "R's text did not reach the server")
+        self.assertTrue(self.heard("G", b"XX1RRR-3>*:heard on the radio"), "G did not hear R's text on the air")
+
+        # Server -> radio: B has no radio, so its text can reach R only over the server and G's radio.
+        # Control: a text the server keeps is not shown by R when the next one, passed on, has arrived.
+        servers.relay = False
+        self.say(nodes["B"], "B", "::kept by the server")
+        until(self, lambda: at_server(b"XX1BBB-2", b"kept by the server"), 20, "B's first text did not reach the server")
+        servers.relay = True
+        self.say(nodes["B"], "B", "::passed on to the radio")
+        self.seen("R.out", "passed on to the radio", 30)
+        self.assertEqual(self.count("R.out", "kept by the server"), 0, "control: R shows a text the server kept")
+        self.assertTrue(self.heard("R", b"passed on to the radio"), "R did not hear B's text on the air")
+
 
 if __name__ == "__main__":
     unittest.main()
