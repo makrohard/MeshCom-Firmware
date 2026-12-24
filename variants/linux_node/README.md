@@ -13,6 +13,7 @@ In a checkout of MeshCom that holds these two paths:
 
 Needs GCC, PlatformIO, git, and the development files of Mbed TLS and OpenSSL (libcrypto). The first build of
 the air or of the unit checks fetches our bridge's sources at the commit in `PIN` (`air/LICENCES.md`).
+Built and checked on x86-64 and on aarch64 (Debian 13 userland, in emulation; not on a Raspberry Pi yet).
 
 ## Start a node
     meshcom-node --dir=<folder> [--seed=<n>] [--clock=real|sim|sim:unix:<path>] [--<key>=<value> ...]
