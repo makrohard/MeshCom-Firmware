@@ -10,6 +10,7 @@
 // death; every wait for a child has a limit of 60 s.
 #pragma once
 
+#include <chrono>
 #include <cstdio>
 #include <functional>
 #include <set>
@@ -49,7 +50,9 @@ inline void stop(pid_t pid, int sig) {
 inline int finish(pid_t pid) {
     if (pid <= 0 || !children().count(pid)) return -1;
     int status = 0, answer = -1;
-    for (int ms = 0; ms < 60000; ms++) {
+    // By the clock: sleeps of 1 ms each take longer than that on a busy PC.
+    const auto end = std::chrono::steady_clock::now() + std::chrono::seconds(60);
+    while (std::chrono::steady_clock::now() < end) {
         if (waitpid(pid, &status, WNOHANG) == pid) {
             answer = WIFEXITED(status) ? WEXITSTATUS(status) : 128 + WTERMSIG(status);
             break;
