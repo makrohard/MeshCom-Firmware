@@ -60,6 +60,12 @@ builds there and runs the proofs. It fails when a path of ours exists in MeshCom
 `platformio.ini` names a section that is not an environment of ours, when a size ceiling is passed
 (`tools/size.py`), or when a file of MeshCom differs after build and proofs. `tools/check --help` has the rest.
 
+One proof of `full` needs MeshCom as it runs on a board: `checks/interop.py` lets a Linux node and an emulator
+node (MeshCom's ESP32 build in QEMU) send each other a message over the simulated air. The emulator is not part
+of this tree. With `SOFTNODE_EMULATOR=<program that starts one emulator node>` in the environment the proof
+runs. Without it the proof is skipped and its line still starts with "ok"; the reason is in its log,
+`proofs-of-interop.log`. The file's first lines say how the program is called.
+
 ## Moving the pin
 New commit in `PIN`, build, add a stand-in for each new ESP32 name MeshCom uses (with its cost in the part's
 `STUBS.md`), compare `lib_deps` in `platformio.ini` with MeshCom's `[libs]` and `[esp32libs]`, then

@@ -7,6 +7,7 @@ tools/check runs every checks/*.py as a unittest file and says where things are,
   SOFTNODE_BRIDGE  a meshcom-loraham-bridge binary: `check full --bridge <binary>`
   SOFTNODE_LHPC    a loraham-pi-control checkout: `check full --lhpc <checkout>`
   SOFTNODE_SET     quick or full: a long proof runs in full only (@unittest.skipUnless(softnode.FULL, ...))
+  SOFTNODE_EMULATOR  yours to set: a program that starts one emulator node; without it interop.py is skipped
 
 A proof file uses it like this:
 
