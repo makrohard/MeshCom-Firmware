@@ -16,10 +16,11 @@ from pathlib import Path
 import softnode
 from air_runner import OURS
 from net import NAME_SERVER, in_own_namespace
-from page import READY, say
+from page import READY
 
 SECONDS = 6  # a node prints a frame within this time while its name server is silent
-USERS_LIMIT = {"RES_OPTIONS": "timeout:5 attempts:2"}  # a user's own, longer wait for a name
+# A user's own, longer wait for a name: 8 s. The air's link to a node waits 10 s for an answer.
+USERS_LIMIT = {"RES_OPTIONS": "timeout:4 attempts:2"}
 
 
 @unittest.skipUnless(softnode.FULL, "full set only: about 25 s, the control up to 50 s")
@@ -27,9 +28,9 @@ class Stall(softnode.Case):
     def air_lines(self, text):
         return [line for line in (self.work / "air/air.log").read_text().splitlines() if text in line]
 
-    def seconds_until_a_prints_the_frame(self, environment, patience):
+    def seconds_until_a_prints_the_frame(self, environment):
         """Node A, started with `environment`, waits for a name; then B sends. Returns the seconds from
-        B's frame on the air until A prints it, or None when `patience` seconds have passed."""
+        B's frame on the air until A prints it."""
         (self.work / "air").mkdir()
         # The air's folder by a relative name: a socket's path has room for 107 characters.
         with open(self.work / "air.out", "wb") as out:
@@ -42,17 +43,19 @@ class Stall(softnode.Case):
             server.bind((NAME_SERVER, 53))
             b = self.start("B", "--net_off=1", "--radio=unix:air/B.radio")
             with unittest.mock.patch.dict(os.environ, environment):
+                if not environment:
+                    os.environ.pop("RES_OPTIONS", None)  # the wait of whoever runs this check does not count
                 a = self.start("A", f"--net_addr={softnode.address(1)}", f"--net_port_80={softnode.free_port()}",
                                "--radio=unix:air/A.radio")
             for name in "AB":
                 self.assertTrue(self.wait_line(f"{name}.out", READY, 30), name)
-            say(self, b, "B", "--setcall XX0AB-1", "--setlat 10.0", "--setlon 20.0", seconds=40)
-            say(self, a, "A", "--setcall XX0AA-1", "--setssid linux", "--setpwd linux", "--webserver on", seconds=40)
+            self.say(b, "B", "--setcall XX0AB-1", "--setlat 10.0", "--setlon 20.0", seconds=40)
+            self.say(a, "A", "--setcall XX0AA-1", "--setssid linux", "--setpwd linux", "--webserver on", seconds=40)
             # MeshCom starts a node again after these settings: both are back at the air, A is through setup().
             for name in "AB":
                 self.assertTrue(self.wait_line("air/air.log", f" UP {name}", 60, count=2), name)
             self.assertTrue(self.wait_line("A.out", READY, 30, count=2))
-            say(self, a, "A", "--setinfo on", seconds=40)  # this switch does not outlast a start
+            self.say(a, "A", "--setinfo on", seconds=40)  # this switch does not outlast a start
             server.setblocking(False)
             try:
                 while True:  # the questions of A's start are not the one that is waited for below
@@ -74,23 +77,22 @@ class Stall(softnode.Case):
             b.stdin.flush()
             self.assertTrue(self.wait_line("air/air.log", " TX B ", 15, count=sent_before + 1), "B did not send")
             sent = time.monotonic()
-            printed = self.wait_line("A.out", "RX-LoRa2", patience, count=printed_before + 1)
+            self.assertTrue(self.wait_line("A.out", "RX-LoRa2", 30, count=printed_before + 1),
+                            "A did not print B's frame within 30 s")
             waited = time.monotonic() - sent
             self.assertEqual(len(self.air_lines(" DOWN A")), links_lost, "A lost the link to its radio")
-            return waited if printed else None
+            return waited
 
     def test_a_frame_is_printed_within_seconds_while_the_name_server_is_silent(self):
         if not in_own_namespace(self):
             return
-        waited = self.seconds_until_a_prints_the_frame({}, 30)
-        self.assertTrue(waited is not None and waited < SECONDS, "A printed B's frame after "
-                        f"{waited and round(waited, 1)} s (None: not in 30 s), the most is {SECONDS} s")
+        self.assertLess(self.seconds_until_a_prints_the_frame({}), SECONDS, "seconds until A printed B's frame")
 
     def test_control_under_a_users_longer_wait_the_frame_is_not_printed_in_that_time(self):
         if not in_own_namespace(self):
             return
-        waited = self.seconds_until_a_prints_the_frame(USERS_LIMIT, SECONDS)
-        self.assertIsNone(waited, "control: A printed the frame although it waited for a name under the user's limit")
+        self.assertGreater(self.seconds_until_a_prints_the_frame(USERS_LIMIT), SECONDS,
+                           "control: seconds until A printed the frame while it waited under the user's limit")
 
 
 if __name__ == "__main__":
