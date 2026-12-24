@@ -113,7 +113,7 @@ static void putGen(Preferences &p, uint32_t gen) {
     for (int i = 0; i < kItems; i++) {
         std::string key = itemKey(i);
         uint8_t blob[200];
-        if (i % 3 == 0) p.putULong64(key.c_str(), (uint64_t)gen * 1000 + i);
+        if (i % 3 == 0) p.putUInt(key.c_str(), gen * 1000 + i);
         else if (i % 3 == 1) p.putString(key.c_str(), itemText(gen, i).c_str());
         else { itemBlob(gen, i, blob); p.putBytes(key.c_str(), blob, sizeof blob); }
     }
@@ -125,7 +125,7 @@ static bool isGen(Preferences &p, uint32_t gen) {
     for (int i = 0; i < kItems; i++) {
         std::string key = itemKey(i);
         uint8_t want[200], got[200];
-        if (i % 3 == 0) ok = ok && p.getULong64(key.c_str(), 0) == (uint64_t)gen * 1000 + i;
+        if (i % 3 == 0) ok = ok && p.getUInt(key.c_str(), 0) == gen * 1000 + i;
         else if (i % 3 == 1) ok = ok && itemText(gen, i) == p.getString(key.c_str(), "").c_str();
         else { itemBlob(gen, i, want); ok = ok && p.getBytes(key.c_str(), got, sizeof got) == sizeof got && !memcmp(want, got, sizeof got); }
     }
@@ -165,8 +165,8 @@ static const float kFloats[] = {110.379135f, -0.0f, 1.17549435e-38f, 1e-45f, 3.4
 static const double kDoubles[] = {1.0 / 3, -0.0, 2.2250738585072014e-308, 5e-324, 1.7976931348623157e+308};
 
 static void putIntegers(Preferences &p) {
-    p.putChar("i8", INT8_MIN); p.putUChar("u8", UINT8_MAX); p.putShort("i16", INT16_MIN); p.putUShort("u16", UINT16_MAX);
-    p.putInt("i32", INT32_MIN); p.putUInt("u32", UINT32_MAX); p.putLong64("i64", INT64_MIN); p.putULong64("u64", UINT64_MAX);
+    p.putChar("i8", INT8_MIN); p.putUChar("u8", UINT8_MAX); p.putUShort("u16", UINT16_MAX);
+    p.putInt("i32", INT32_MIN); p.putUInt("u32", UINT32_MAX);
 }
 static void putTheRest(Preferences &p) {
     uint8_t all[256];
@@ -189,9 +189,8 @@ static int findsTypes() {
     uint8_t all[256], got[256];
     for (int n = 0; n < 256; n++) all[n] = (uint8_t)n;
     if (!p.begin("Types", true)) return 2;
-    bool ok = p.getChar("i8") == INT8_MIN && p.getUChar("u8") == UINT8_MAX && p.getShort("i16") == INT16_MIN
-              && p.getUShort("u16") == UINT16_MAX && p.getInt("i32") == INT32_MIN && p.getUInt("u32") == UINT32_MAX
-              && p.getLong64("i64") == INT64_MIN && p.getULong64("u64") == UINT64_MAX;
+    bool ok = p.getChar("i8") == INT8_MIN && p.getUChar("u8") == UINT8_MAX
+              && p.getUShort("u16") == UINT16_MAX && p.getInt("i32") == INT32_MIN && p.getUInt("u32") == UINT32_MAX;
     for (int n = 0; n < 5; n++) {
         float f = p.getFloat(("f" + std::to_string(n)).c_str());
         double d = p.getDouble(("d" + std::to_string(n)).c_str());
@@ -214,11 +213,11 @@ static void test_every_type_comes_back_bit_for_bit() {
     TEST_ASSERT_EQUAL_INT(0, run(a, [] { return saveTypes(false); }));
     TEST_ASSERT_EQUAL_INT(0, run(a, findsTypes));
     std::string text = readFile(a + "/nvs/Types.txt");
-    TEST_ASSERT_NOT_NULL(strstr(text.c_str(), "\nu64 u64 18446744073709551615\n"));
+    TEST_ASSERT_NOT_NULL(strstr(text.c_str(), "\nu32 u32 4294967295\n"));
     TEST_ASSERT_NOT_NULL(strstr(text.c_str(), "\ni8 i8 -128\n"));
     TEST_ASSERT_NOT_NULL(strstr(text.c_str(), "\nstr odd  line1\\nline2\\r back\\\\slash \\x01 \xc3\xbc end \n"));
     TEST_ASSERT_TRUE(text.size() > 7);
-    TEST_ASSERT_EQUAL_STRING("end 22\n", text.c_str() + text.size() - 7);
+    TEST_ASSERT_EQUAL_STRING("end 19\n", text.c_str() + text.size() - 7);
     // the same settings, put in another order, give the same file
     TEST_ASSERT_EQUAL_INT(0, run(b, [] { return saveTypes(true); }));
     TEST_ASSERT_TRUE(text == readFile(b + "/nvs/Types.txt"));
@@ -294,7 +293,7 @@ static void test_power_cut_before_the_save_keeps_the_old_file_whole() {
 static void test_leftover_of_a_cut_save_is_removed_at_the_next_start() {   // no control of its own: the kill rounds use it
     std::string dir = nodeDir(g_work, "n"), tmp = dir + "/nvs/Gen.txt.tmp";
     TEST_ASSERT_EQUAL_INT(0, run(dir, [] { return saveGen(7); }));
-    writeFile(tmp, "u32 gen 8\nu64 k0 80");
+    writeFile(tmp, "u32 gen 8\nu32 k0 80");
     TEST_ASSERT_EQUAL_INT(0, run(dir, [] { return findsGen(7); }));
     TEST_ASSERT_FALSE(exists(tmp));
 }
@@ -434,9 +433,9 @@ static void test_kill_rounds_notice_a_broken_file() {   // the two controls of t
     TEST_ASSERT_EQUAL_INT(0, run(other, [] { return saveGen(7); }));
     TEST_ASSERT_EQUAL_INT(0, run(other, [] { return findsOneGenFrom(7); }));
     text = readFile(other + "/nvs/Gen.txt");
-    size_t at = text.find("u64 k0 7000\n");
+    size_t at = text.find("u32 k0 7000\n");
     TEST_ASSERT_TRUE(at != std::string::npos);
-    writeFile(other + "/nvs/Gen.txt", text.replace(at, 12, "u64 k0 8000\n"));
+    writeFile(other + "/nvs/Gen.txt", text.replace(at, 12, "u32 k0 8000\n"));
     TEST_ASSERT_EQUAL_INT(1, run(other, [] { return findsOneGenFrom(7); }));
 }
 
@@ -514,8 +513,8 @@ static int interfaceCases(int phase, bool wrong) {
         ck(!a.begin("has space", false) && !a.begin("SixteenCharsLong", false), "bad namespace names fail");
         ck(a.begin("Api", false), "read-write begin makes the namespace");
         ck(!a.begin("Api", false), "a second begin on the same object fails");
-        ck(a.putUChar("u8", 200) == 1 && a.putInt("i32", -5) == 4 && a.putLong64("i64", INT64_MIN) == 8, "integer puts return their size");
-        ck(a.putULong64("u64", UINT64_MAX) == 8 && a.putShort("i16", -300) == 2 && a.putChar("i8", -7) == 1, "more integer sizes");
+        ck(a.putUChar("u8", 200) == 1 && a.putInt("i32", -5) == 4, "integer puts return their size");
+        ck(a.putUInt("u32", UINT32_MAX) == 4 && a.putUShort("u16", 300) == 2 && a.putChar("i8", -7) == 1, "more integer sizes");
         ck(a.putString("s", "abc") == 3 && a.putString("empty", "") == 0, "putString returns the length, 0 for the empty string");
         ck(a.putBytes("blob", blob, sizeof blob) == sizeof blob, "putBytes returns the length");
         ck(a.putFloat("f", 1.1f) == 4 && a.putDouble("d", 1e-300 / 3) == 8 && a.putBool("yes", true) == 1, "float, double, bool");
@@ -530,7 +529,7 @@ static int interfaceCases(int phase, bool wrong) {
         ck(a.putInt("gone", 1) == 4 && a.remove("gone") && !a.isKey("gone") && !a.remove("gone"), "remove");
         b.end();
         ck(b.begin("Api", true) && b.putInt("ro", 1) == 0 && !b.remove("s") && !b.clear() && b.getInt("i32", 0) == -5, "a read-only object reads and changes nothing");
-        ck(b.freeEntries() > 0 && nvs_get_stats(NULL, &st) == ESP_OK && st.namespace_count == 1 && st.used_entries == 1 + 14
+        ck(b.freeEntries() > 0 && nvs_get_stats(NULL, &st) == ESP_OK && st.namespace_count == 1 && st.used_entries == 1 + 13
                && st.free_entries == st.total_entries - st.used_entries && b.freeEntries() == st.free_entries, "storage figures count namespaces and keys");
         b.end();
         ck(b.begin("Wiped", false) && b.putInt("x", 1) == 4 && b.clear() && !b.isKey("x"), "clear");
@@ -545,13 +544,13 @@ static int interfaceCases(int phase, bool wrong) {
         ck(a.begin("Wiped", true) && !a.isKey("x"), "the cleared namespace is there and empty");
         a.end();
         ck(a.begin("Api", true), "namespace Api after the restart");
-        ck(a.getUChar("u8", 0) == 200 && a.getInt("i32", 0) == -5 && a.getLong64("i64", 0) == INT64_MIN && a.getULong64("u64", 0) == UINT64_MAX
-               && a.getShort("i16", 0) == -300 && a.getChar("i8", 0) == -7, "integers after the restart");
+        ck(a.getUChar("u8", 0) == 200 && a.getInt("i32", 0) == -5 && a.getUInt("u32", 0) == UINT32_MAX
+               && a.getUShort("u16", 0) == 300 && a.getChar("i8", 0) == -7, "integers after the restart");
         ck(a.getString("s", "") == "abc" && a.isKey("empty") && a.getString("empty", "dflt") == "", "strings after the restart");
         ck(a.getBytes("blob", got, 300) == 300 && !memcmp(blob, got, 300), "blob after the restart");
         ck(a.getFloat("f", 0) == 1.1f && a.getDouble("d", 0) == 1e-300 / 3 && a.getBool("yes", false), "float and double after the restart");
         ck(a.getInt("FifteenCharsKey", 0) == 1 && a.getInt("fromB", 0) == 9 && !a.isKey("gone") && !a.isKey("ro"), "the rest after the restart");
-        ck((nvs_get_stats(NULL, &st) == ESP_OK && st.namespace_count == 3 && st.used_entries == 3 + 14) != wrong, "storage figures after the restart");
+        ck((nvs_get_stats(NULL, &st) == ESP_OK && st.namespace_count == 3 && st.used_entries == 3 + 13) != wrong, "storage figures after the restart");
         a.end();
     }
     fflush(stdout);

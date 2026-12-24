@@ -21,14 +21,10 @@ class Preferences {
     // Each put returns the number of bytes stored, 0 when it failed (read-only, key longer than 15).
     size_t putChar(const char *key, int8_t v) { return put(key, I8, &v, sizeof v); }
     size_t putUChar(const char *key, uint8_t v) { return put(key, U8, &v, sizeof v); }
-    size_t putShort(const char *key, int16_t v) { return put(key, I16, &v, sizeof v); }
     size_t putUShort(const char *key, uint16_t v) { return put(key, U16, &v, sizeof v); }
     size_t putInt(const char *key, int32_t v) { return put(key, I32, &v, sizeof v); }
     size_t putUInt(const char *key, uint32_t v) { return put(key, U32, &v, sizeof v); }
-    size_t putLong(const char *key, int32_t v) { return put(key, I32, &v, sizeof v); }
     size_t putULong(const char *key, uint32_t v) { return put(key, U32, &v, sizeof v); }
-    size_t putLong64(const char *key, int64_t v) { return put(key, I64, &v, sizeof v); }
-    size_t putULong64(const char *key, uint64_t v) { return put(key, U64, &v, sizeof v); }
     size_t putFloat(const char *key, float v) { return put(key, FLT, &v, sizeof v); }
     size_t putDouble(const char *key, double v) { return put(key, DBL, &v, sizeof v); }
     size_t putBool(const char *key, bool v) { return putUChar(key, v ? 1 : 0); }
@@ -39,14 +35,10 @@ class Preferences {
     // Each get returns the default when the key is missing or was stored as another type.
     int8_t getChar(const char *key, int8_t d = 0) { get(key, I8, &d, sizeof d); return d; }
     uint8_t getUChar(const char *key, uint8_t d = 0) { get(key, U8, &d, sizeof d); return d; }
-    int16_t getShort(const char *key, int16_t d = 0) { get(key, I16, &d, sizeof d); return d; }
     uint16_t getUShort(const char *key, uint16_t d = 0) { get(key, U16, &d, sizeof d); return d; }
     int32_t getInt(const char *key, int32_t d = 0) { get(key, I32, &d, sizeof d); return d; }
     uint32_t getUInt(const char *key, uint32_t d = 0) { get(key, U32, &d, sizeof d); return d; }
-    int32_t getLong(const char *key, int32_t d = 0) { get(key, I32, &d, sizeof d); return d; }
     uint32_t getULong(const char *key, uint32_t d = 0) { get(key, U32, &d, sizeof d); return d; }
-    int64_t getLong64(const char *key, int64_t d = 0) { get(key, I64, &d, sizeof d); return d; }
-    uint64_t getULong64(const char *key, uint64_t d = 0) { get(key, U64, &d, sizeof d); return d; }
     float getFloat(const char *key, float d = NAN) { get(key, FLT, &d, sizeof d); return d; }
     double getDouble(const char *key, double d = NAN) { get(key, DBL, &d, sizeof d); return d; }
     bool getBool(const char *key, bool d = false) { return getUChar(key, d ? 1 : 0) != 0; }
