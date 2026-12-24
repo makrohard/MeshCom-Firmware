@@ -68,9 +68,22 @@ static bool scene_over() {
     return std::chrono::steady_clock::now() - start >= std::chrono::seconds(port_conf_int("for_s", 0));
 }
 
-static void spinner(void *) {  // never waits; ends the node with 0 when the scene is over
+// Never waits; ends the node with 0 when the scene is over. --feed=<n>: it says every n real seconds that it
+// is alive. --watch=1: it does nothing but read the node's clock, the usual loop on millis().
+static void spinner(void *) {
+    const unsigned long for_ms = 1000UL * port_conf_int("for_s", 0);
+    if (port_conf_int("watch", 0)) {
+        for (unsigned long start = millis(); millis() - start < for_ms;) {
+        }
+        _exit(0);
+    }
+    auto fed = std::chrono::steady_clock::now();
+    const std::chrono::seconds every(port_conf_int("feed", 3600));
     while (!scene_over())
-        if (port_conf_int("feed", 0)) esp_task_wdt_reset();
+        if (std::chrono::steady_clock::now() - fed >= every) {
+            esp_task_wdt_reset();
+            fed += every;
+        }
     _exit(0);
 }
 
@@ -131,6 +144,16 @@ static int clock_scene() {
     return 0;
 }
 
+// --err_full=1: the node's error output becomes a pipe that is full and that nobody reads.
+static void fill_stderr() {
+    int ends[2];
+    char page[4096] = {};
+    if (pipe2(ends, O_NONBLOCK) != 0 || dup2(ends[1], STDERR_FILENO) < 0) _exit(97);
+    while (write(ends[1], page, sizeof page) > 0) {
+    }
+    fcntl(ends[1], F_SETFL, 0);  // a write waits again, as on the pipe of a shell
+}
+
 // The node of a check: spin = one task never waits; turns = two tasks only hand the baton to each other;
 // sleep = every task sleeps. It ends with 0 after --for_s real seconds, unless the guard ends it before.
 // console = console_scene(), clock = clock_scene().
@@ -140,6 +163,7 @@ static int scene(int argc, char **argv) {
     std::string name = port_conf("scene", "");
     if (name == "console") _exit(console_scene());
     if (name == "clock") _exit(clock_scene());
+    if (port_conf_int("err_full", 0)) fill_stderr();
     if (name == "spin") port_task_create(spinner, nullptr, "spinner", 2);
     if (name == "turns") {
         port_task_create(taker_of_turns, nullptr, "other", 1);
@@ -182,8 +206,17 @@ static void test_a_task_that_never_waits_ends_the_node_with_70_and_its_name() {
     TEST_ASSERT_NOT_NULL_MESSAGE(strstr(said.c_str(), "task spinner has not let go for 1 s"), said.c_str());
 }
 
+// Such a task holds the scheduler's lock most of the time, and the guard never waits for that lock.
+static void test_a_task_that_only_reads_the_clock_ends_the_node_with_70() {
+    TEST_ASSERT_EQUAL(70, node("hang7", {"--scene=spin", "--for_s=5", "--hang_s=1", "--watch=1"}));
+}
+
+static void test_the_guard_ends_the_node_when_its_error_output_takes_no_line() {
+    TEST_ASSERT_EQUAL(70, node("hang8", {"--scene=spin", "--for_s=5", "--hang_s=1", "--err_full=1"}));
+}
+
 static void test_a_task_that_feeds_the_watchdog_is_alive() {
-    TEST_ASSERT_EQUAL(0, node("hang2", {"--scene=spin", "--for_s=5", "--hang_s=2", "--feed=1"}));
+    TEST_ASSERT_EQUAL(0, node("hang2", {"--scene=spin", "--for_s=8", "--hang_s=3", "--feed=2"}));
 }
 
 static void test_a_node_whose_tasks_all_sleep_is_alive() {
@@ -389,6 +422,8 @@ int main(int argc, char **args) {
     RUN_TEST(test_simulated_time_moves_one_microsecond_per_reading);
     RUN_TEST(test_simulated_wall_time_starts_at_the_given_second);
     RUN_TEST(test_a_task_that_never_waits_ends_the_node_with_70_and_its_name);
+    RUN_TEST(test_a_task_that_only_reads_the_clock_ends_the_node_with_70);
+    RUN_TEST(test_the_guard_ends_the_node_when_its_error_output_takes_no_line);
     RUN_TEST(test_a_task_that_feeds_the_watchdog_is_alive);
     RUN_TEST(test_a_node_whose_tasks_all_sleep_is_alive);
     RUN_TEST(test_hang_s_0_is_no_guard);

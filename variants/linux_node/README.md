@@ -20,7 +20,8 @@ the air or of the unit checks fetches our bridge's sources at the commit in `PIN
 One node is one process with its own folder; a second node needs a second folder. More settings go in
 `<folder>/node.conf`, one `key=value` per line. `core/include/port.h` lists what every part gets from the core.
 `--hang_s=<n>` (default 60, 0 = off; real clock only): a node whose running task has not let go for n
-seconds in a row writes `node: task <name> has not let go for <n> s` and ends with exit 70.
+seconds in a row writes `node: task <name> has not let go for <n> s` and ends with exit 70. The line is
+left out when the node's error output is a full pipe.
 `--clock_start_ms=<n>` (default 0): the node's clock starts at n milliseconds, not at 0. It is there for
 the checks; a node that restarts starts at 0 again.
 

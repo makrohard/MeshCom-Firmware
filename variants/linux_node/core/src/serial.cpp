@@ -121,7 +121,7 @@ size_t HardwareSerial::write(const uint8_t *buffer, size_t size) {
     for (size_t done = 0; done < size;) {
         ssize_t n = ::write(_out, buffer + done, size - done);
         if (n < 0 && errno == EINTR) continue;
-        if (n <= 0) break;  // a full or closed pipe drops output, it never stalls the node
+        if (n <= 0) break;  // a closed pipe or a full serial line drops output; a full console pipe waits
         done += (size_t)n;
     }
     return size;

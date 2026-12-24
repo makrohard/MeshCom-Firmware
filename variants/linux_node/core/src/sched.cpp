@@ -16,6 +16,7 @@
 #include <cstring>
 #include <deque>
 #include <mutex>
+#include <poll.h>
 #include <pthread.h>
 #include <string>
 #include <thread>
@@ -148,7 +149,10 @@ void hang_guard(long limit_s) {
     uint64_t seen = g_life;
     for (long still = 0; still < limit_s;) {
         std::this_thread::sleep_for(std::chrono::seconds(1));
-        if (Lock lk{g_m, std::try_to_lock}) {  // not free in this moment: keep what was read last
+        // A task that reads the clock in a loop holds the lock most of the time. Never free: the last reading stays.
+        Lock lk{g_m, std::defer_lock};
+        for (int tries = 0; tries < 100 && !lk.try_lock(); tries++) usleep(1000);
+        if (lk) {
             name = g_current->name;
             idle = g_current->fn == idle_task;
         }
@@ -156,7 +160,8 @@ void hang_guard(long limit_s) {
         still = (life == seen && !idle) ? still + 1 : 0;
         seen = life;
     }
-    fprintf(stderr, "node: task %s has not let go for %ld s\n", name.c_str(), limit_s);
+    pollfd err{STDERR_FILENO, POLLOUT, 0};  // the task may be stuck in a write to the same full pipe
+    if (poll(&err, 1, 0) == 1) dprintf(err.fd, "node: task %s has not let go for %ld s\n", name.c_str(), limit_s);
     _exit(70);  // no clean-up: a task is stuck, maybe inside a lock
 }
 
