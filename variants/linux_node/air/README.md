@@ -21,6 +21,8 @@ file: the air reads its lines (seed, node, link: top of `src/layout.h`), the run
 alone with the same file. `--replay` runs twice and fails on any difference. A node that says
 `[NET ]...network on` fails the run. Another `-D seed` gives another run. `meshes/`: `real2`, `real3`, `real5`,
 `real20` = two, three (a line), five (a line) and twenty real nodes.
+The run folder may lie anywhere. Under `/dev/shm` all that the nodes write stays in memory; the result is the
+same as on disk (`real20`: the same `air.log`).
 
 A real board in the simulated mesh: `meshcom-air-cable --a <socket of a mesh node> --b <our bridge>` (top
 of `src/cable.cpp`), air on `--clock real`. Not run with a bridge and a radio yet, and it has no check now (its
