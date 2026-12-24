@@ -9,7 +9,7 @@ tell them apart.
 XR is the only radio seam that already exists in MeshCom's own tree (merged, with their tests). The node
 needs no new radio code and none of their files changes; XR carries what an air needs (the radio setting per
 node for time on air, RSSI/SNR per received frame, a TX result including "channel busy"); and our bridge
-already ends it on a real radio. UDP (DK5EN's word in discussion 1216) would be a second, new radio backend
+already ends it on a real radio. UDP (proposed in their discussion 1216) would be a second, new radio backend
 in their files, or a fake LoRa chip below RadioLib, plus own framing and ordering, for the same job: loss and
 delay are made by the air, not by the transport.
 

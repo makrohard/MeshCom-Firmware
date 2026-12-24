@@ -48,14 +48,14 @@ expect 0 node-links-to-the-bridge     seen bridge1.log 'XR configured: power 14 
 expect 0 no-callsign-no-transmission  seen run1.log 'TX\];refuse;unconfigured' 5
 
 # 2. callsign and position set: the firmware restarts the node itself, the same program links again
-say '--setcall DL0XYZ-12'; say '--setlat 48.1'; say '--setlon 11.5'
+say '--setcall XX0AAA-12'; say '--setlat 10.0'; say '--setlon 20.0'
 expect 0 firmware-restarts-the-node   seen run1.log '\[BOOT\];ready' 40 2
 expect 0 node-links-again             seen bridge1.log 'XR configured' 10 2
 
 # 3. position report and text go out through the bridge's radio and its answer comes back
 transmit
-expect 0 position-report-sent         seen run1.log 'NEW-POS .*DL0XYZ-12>\*!4806.00N/01130.00E' 10
-expect 0 text-sent                    seen run1.log 'NEW-TXT .*DL0XYZ-12>\*:hello from linux' 10
+expect 0 position-report-sent         seen run1.log 'NEW-POS .*XX0AAA-12>\*!1000.00N/02000.00E' 10
+expect 0 text-sent                    seen run1.log 'NEW-TXT .*XX0AAA-12>\*:hello from linux' 10
 expect 0 bridge-answers-sent-twice    seen run1.log 'ext-TX RF-sent' 15 2
 stop; bridge_stop
 
@@ -63,7 +63,7 @@ stop; bridge_stop
 bridge_start bridge2.log --max-power 10
 start run2.log --radio=tcp:127.0.0.1:$PORT
 transmit
-expect 0 node-still-makes-the-frames  seen run2.log 'NEW-TXT .*DL0XYZ-12>\*:hello from linux' 10
+expect 0 node-still-makes-the-frames  seen run2.log 'NEW-TXT .*XX0AAA-12>\*:hello from linux' 10
 expect 1 control-power-refused-nothing-sent seen run2.log 'ext-TX RF-sent' 10
 stop; bridge_stop
 
@@ -72,7 +72,7 @@ start run3.log --radio=tcp:127.0.0.1:$PORT
 transmit
 expect 1 control-no-bridge-nothing-sent seen run3.log 'ext-TX RF-sent' 10
 say '--info'
-expect 0 node-lives-without-bridge    seen run3.log 'Call: <DL0XYZ-12>' 10
+expect 0 node-lives-without-bridge    seen run3.log 'Call: <XX0AAA-12>' 10
 stop
 
 [ $bad = 0 ] && echo "node radio: all checks as expected" || echo "node radio: FAILED"

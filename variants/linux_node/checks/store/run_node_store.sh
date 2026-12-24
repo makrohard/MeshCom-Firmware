@@ -33,24 +33,24 @@ C=$W/n1/nvs/Credentials.txt
 #    (the firmware prints its answer first and saves then: the file is the sign, not the answer)
 start n1 run1.log
 expect 0 new-node-saved-an-empty-call  grep -q '^str node_call $' "$C"
-say '--setcall DL0XYZ-12'
-expect 0 firmware-answers-set         seen run1.log 'Call:DL0XYZ-12 Short:XYZ40 set' 10
-expect 0 call-reaches-the-file        seen "$C" '^str node_call DL0XYZ-12$' 10
+say '--setcall XX0AAA-12'
+expect 0 firmware-answers-set         seen run1.log 'Call:XX0AAA-12 Short:AAA40 set' 10
+expect 0 call-reaches-the-file        seen "$C" '^str node_call XX0AAA-12$' 10
 power_cut
 expect 0 no-half-written-file-left    test -z "$(ls n1/nvs | grep -v '\.txt$')"
 
 # 2. the next start reads it
 start n1 run2.log
 say '--info'
-expect 0 restart-shows-the-call       seen run2.log 'Call: <DL0XYZ-12>' 10
+expect 0 restart-shows-the-call       seen run2.log 'Call: <XX0AAA-12>' 10
 expect 1 control-not-the-factory-call grep -q 'Call: <XX0XXX-00>' run2.log
 power_cut
 
 # 3. a person (or LHPC) edits the file while the node is stopped
-sed -i 's/^str node_call DL0XYZ-12$/str node_call DL0ABC-7/' "$C"
+sed -i 's/^str node_call XX0AAA-12$/str node_call XX0BBB-7/' "$C"
 start n1 run3.log
 say '--info'
-expect 0 edited-file-is-used          seen run3.log 'Call: <DL0ABC-7>' 10
+expect 0 edited-file-is-used          seen run3.log 'Call: <XX0BBB-7>' 10
 power_cut
 
 # 4. a second node has its own folder and its own settings
