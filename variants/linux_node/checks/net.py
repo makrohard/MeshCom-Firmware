@@ -1,10 +1,14 @@
 """Proofs of the net part on the built node: each node listens on its own address and ports and says so
-when a place is taken, an early-closing browser cannot end it, and one line says whether its network is on.
+when a place is taken, an early-closing browser cannot end it, one that reads nothing does not hold it, and
+one line says whether its network is on.
 What needs no whole node is a unit check: test/test_softnode_net and test/test_softnode_net_off.
 """
+import http.client
 import re
+import signal
 import socket
 import subprocess
+import time
 import unittest
 from pathlib import Path
 
@@ -13,6 +17,7 @@ from page import READY, fetch, net_lines, say
 import softnode
 
 EXTERNAL_UDP = 1799  # MeshCom's port for messages to and from a program beside the node
+MAIN_PAGE = "/"  # about 25 kB; of MeshCom's pages and scripts none measured larger
 
 
 def ignores_sigpipe(status):
@@ -121,6 +126,28 @@ class Net(softnode.Case):
         listener.setblocking(False)
         with self.assertRaises(BlockingIOError, msg="a replay node sent to the listener"):
             listener.recvfrom(2000)
+
+
+    @unittest.skipUnless(softnode.FULL, "full set only")
+    def test_a_browser_that_reads_nothing_does_not_hold_the_node(self):
+        # On one PC the kernel takes a whole page from the node while the browser reads nothing (measured:
+        # more than a megabyte), so the node goes on at once, and the late reader gets a page of full size.
+        a, web = softnode.address(1), softnode.free_port()
+        node = self.node("A", a, web)
+        whole = fetch(a, web, MAIN_PAGE)[1]
+        browser = http.client.HTTPConnection(a, web, timeout=10)
+        self.addCleanup(browser.close)
+        browser.request("GET", MAIN_PAGE)
+        asked = time.monotonic()
+        say(self, node, "A")
+        self.assertLess(time.monotonic() - asked, 1, "the node waited for a browser that reads nothing")
+        # Control: a node that does stand still (stopped by a signal) gives no answer in that second.
+        node.send_signal(signal.SIGSTOP)
+        with self.assertRaises(AssertionError, msg="control: a stopped node answered its console"):
+            say(self, node, "A", seconds=1)
+        node.send_signal(signal.SIGCONT)
+        # The page shows the time, so two reads differ in digits, not in size.
+        self.assertEqual(len(browser.getresponse().read().decode(errors="replace")), len(whole))
 
 
 if __name__ == "__main__":

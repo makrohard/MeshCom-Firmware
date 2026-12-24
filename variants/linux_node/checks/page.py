@@ -39,15 +39,16 @@ def login(address, port, password):
     return status, cookie
 
 
-def say(case, node, name, *lines):
-    """Console lines to the node `name` of a test; returns when the node has run them all.
+def say(case, node, name, *lines, seconds=20):
+    """Console lines to the node `name` of a test; returns when the node has run them all, fails after
+    `seconds`.
     MeshCom reads its console letter by letter and runs line after line. Its echo is no sign that a line
     has run: the node's other output falls between the letters. So a last line follows that MeshCom does
     not know, and its answer to that one, a whole line of its own, is waited for."""
     stop = f"--proof-stop-{next(STOPS):03d}"
     node.stdin.write("".join(f"{line}\n" for line in (*lines, stop)).encode())
     node.stdin.flush()
-    case.assertTrue(case.wait_line(f"{name}.out", f"...wrong command {stop}", 20),
+    case.assertTrue(case.wait_line(f"{name}.out", f"...wrong command {stop}", seconds),
                     f"node {name} did not run its console lines: {lines}")
 
 
