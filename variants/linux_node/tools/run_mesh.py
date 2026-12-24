@@ -38,6 +38,10 @@ also fails when air.log or any node's output differs between the two runs.
 A mesh run stays off the real network, or its result would depend on it: a node that
 writes the line "[NET ]...network on" to X.err fails the run.
 
+--limit: the real seconds the simulated clock may stand still (default 300); the air says a
+line for every simulated second it reaches. The run as a whole has no limit: how long the
+same simulated time takes depends on what else the PC does.
+
 Exit code: 0 = all held, 1 = a check failed or a program failed, 2 = bad call or file.
 """
 import argparse
@@ -141,7 +145,7 @@ def run_once(test, air, run_dir, names, limit_s):
                 except OSError as error:
                     return [f"node {name}: cannot start {command[0]}: {error.strerror}"]
         # Wait for the air; a node that ends while the air still runs ends the run at once.
-        deadline = time.monotonic() + limit_s
+        moved = time.monotonic()  # when the air last said a line: its clock went on
         code, air_done = None, False
         while code is None:
             try:
@@ -150,11 +154,12 @@ def run_once(test, air, run_dir, names, limit_s):
                 ended = [name for name, proc in nodes.items() if proc.poll() is not None]
                 # The air prints "air done" before it closes a socket, so a node that ended
                 # without that line on the air's output did not end because the run was over.
-                air_done = air_done or _read_line(air_proc, 0).startswith("air done")
+                while line := _read_line(air_proc, 0):
+                    moved, air_done = time.monotonic(), air_done or line.startswith("air done")
                 if ended and not air_done:
                     return [f"node {ended[0]} ended before the air (see {run_dir}/{ended[0]}.err)"]
-                if time.monotonic() > deadline:
-                    return [f"the air was not done after {limit_s} real seconds"]
+                if time.monotonic() - moved > limit_s:
+                    return [f"the simulated clock stood still for {limit_s} real seconds"]
         if code != 0:
             failures.append(f"the air ended with exit code {code} (see {run_dir}/air.err)")
         return failures
@@ -234,7 +239,8 @@ def main():
     parser.add_argument("-D", action="append", default=[], metavar="name=value",
                         help="a {name} for the run line; {bin}/meshcom-air is the air unless -D air=PATH")
     parser.add_argument("--replay", action="store_true", help="run twice and compare")
-    parser.add_argument("--limit", type=int, default=300, help="real seconds one run may take (default 300)")
+    parser.add_argument("--limit", type=int, default=300,
+                        help="real seconds the simulated clock may stand still (default 300)")
     args = parser.parse_args()
     names = dict(item.split("=", 1) for item in args.D if "=" in item)
     air = os.path.abspath(names.get("air") or os.path.join(names.get("bin", ""), "meshcom-air"))

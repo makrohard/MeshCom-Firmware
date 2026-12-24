@@ -39,6 +39,10 @@ were made; then the requests of every node that waits for that time are read, in
 both twice, so that a result made by a later node still reaches an earlier one at that time. The air checks
 its own promise and ends with exit code 5 when a
 frame or the end of a node's own frame reaches that node before the free time it was given (its mesh: `real3`).
+What ends a run that does not go on: the air gives a node 30 real seconds for one step and then ends with exit
+code 3 (`no WAIT from <node>` in `air.err`); and the air says `air at N s` for every simulated second it reaches,
+so the runner's `--limit` counts the real seconds since the last such line, not those of the run (default 300).
+On one busy PC the 240 simulated seconds of `real20` took between 21 and over 300 real seconds (24 Dec 2026).
 A node asks the air only when something can reach it: twenty stand-in nodes of the prototype ran 45 simulated
 seconds in 3 real seconds (10 on a busy PC); asking every millisecond gave the same `air.log` in 284 seconds
 (measured 24 Dec 2026).

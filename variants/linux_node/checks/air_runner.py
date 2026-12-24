@@ -1,8 +1,9 @@
 """Proofs of the mesh runner and the one mesh file, on real nodes: the good mesh passes twice alike,
 and every control is meshes/real2.mesh with one thing broken, which the runner must find and name.
-A check starts nothing but the runner, with a time limit; one starts the air alone."""
+A check starts nothing but the runner, which ends a run whose clock stands still; one starts the air alone."""
 import subprocess
 import sys
+import time
 import unittest
 from pathlib import Path
 
@@ -33,7 +34,7 @@ class Mesh(softnode.Case):
         done = subprocess.run(
             [sys.executable, OURS / "tools/run_mesh.py", self.work / "test.mesh", "--dir", self.work / folder,
              "-D", f"bin={softnode.AIR}", "-D", f"node_bin={node or softnode.NODE}", "-D", "seed=1",
-             "--limit", "120", *more], capture_output=True, text=True, timeout=300)
+             "--limit", "120", *more], capture_output=True, text=True)
         return done.returncode, done.stdout + done.stderr
 
 
@@ -108,6 +109,44 @@ class Runner(Mesh):
         code, said = self.run_mesh(changed("args A --seed={seed}01\n", "args A --seed={seed}01 not-an-option\n"))
         self.assertEqual(code, 1, said)
         self.assertIn("FAIL node A ended before the air", said)
+
+    def test_a_clock_that_stands_still_ends_the_run_at_the_limit(self):
+        # The wrapper only sleeps and never becomes the node: the air waits 30 s for it, the limit is 3 s.
+        code, said = self.run_mesh(REAL2, "--limit", "3", node=self.wrapper("exec sleep 600", ""))
+        self.assertEqual(code, 1, said)
+        self.assertIn("FAIL the simulated clock stood still for 3 real seconds", said)
+
+    def test_a_slow_run_whose_clock_goes_on_passes_a_limit_shorter_than_the_run(self):
+        # A stand-in node that only follows the clock (air/src/main.cpp: GO <now> <free>, WAIT <until>) and
+        # takes 0.2 real seconds for each simulated second: 20 simulated seconds take 4 s and more, the
+        # limit is 3 s without a step of the clock.
+        node = self.work / "slow-node"
+        node.write_text(f"#!{sys.executable}\n" + """import socket, sys, time
+clock = socket.socket(socket.AF_UNIX)
+clock.connect(sys.argv[1])
+lines = clock.makefile("rw")
+while go := lines.readline():
+    time.sleep(0.2)
+    lines.write(f"WAIT {int(go.split()[1]) + 1000000}\\n")
+    lines.flush()
+""", encoding="utf-8")
+        node.chmod(0o755)
+        started = time.monotonic()
+        code, said = self.run_mesh("seed 1\nnode A\nuntil 20000\nrun {node_bin} {dir}/{node}.clock\n", "--limit", "3",
+                                   node=node)
+        self.assertEqual(code, 0, said)
+        self.assertGreater(time.monotonic() - started, 3)
+
+    @unittest.skipUnless(softnode.FULL, "full set only: waits the 30 s the air gives a node")
+    def test_a_node_that_never_comes_to_the_clock_ends_the_air_by_its_own_rule(self):
+        # The air gives a node 30 real seconds for one step and ends with its exit code 3: sooner than the
+        # limit of 60 s, which only ends this check when that rule is broken.
+        code, said = self.run_mesh(REAL2, "--limit", "60", node=self.wrapper("exec sleep 600", ""))
+        self.assertEqual(code, 1, said)
+        self.assertIn("FAIL the air ended with exit code 3", said)
+        self.assertNotIn("stood still", said)
+        self.assertIn("air: no WAIT from A within 30 s (not connected)",
+                      (self.work / "mesh/run/air.err").read_text(encoding="utf-8"))
 
     def test_a_node_on_the_real_network_fails_the_run(self):
         # The wrapper only says the line a node says when its network is on; no connection is made.

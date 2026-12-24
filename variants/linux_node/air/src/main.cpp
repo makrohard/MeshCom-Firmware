@@ -7,7 +7,9 @@
 //   X.port    text "127.0.0.1:<port>": the same over TCP (clock real only)
 //   X.clock   unix socket of the one clock (clock sim only)
 // and writes one line per event to DIR/air.log. On stdout: "air ready ..." = the sockets are
-// there; "air done" = the run is over, the sockets close after this line.
+// there; "air at N s" = the simulated clock has reached that second (clock sim only; one line
+// per second it reaches, for whoever waits for the run: it goes on); "air done" = the run is
+// over, the sockets close after this line.
 // Exit code: 0 = ran to --until (or, without --until, to a signal), 2 = bad call or mesh file,
 // 3 = a node did not answer the clock, 4 = stopped by a signal before --until,
 // 5 = --clock sim: something reached a node before the free time the air had promised it.
@@ -202,6 +204,10 @@ public:
             uint64_t next = air_.next_event_us();
             for (const Port& p : ports_) next = std::min(next, p.until_us);
             if (next > stop_us_) return 0;
+            if (next / 1000000 != clock_.now_us / 1000000) {
+                std::printf("air at %llu s\n", static_cast<unsigned long long>(next / 1000000));
+                std::fflush(stdout);
+            }
             clock_.now_us = next;
             settle();  // frames that end now first, then what the nodes at this time ask for
             if (promise_broken_) return 5;
