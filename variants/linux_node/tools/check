@@ -114,7 +114,7 @@ class Run:
         """One line per check; `faults` is the list of what is wrong (empty = good)."""
         print(("ok   " if not faults else "FAIL ") + name, flush=True)
         for fault in faults:
-            print("       " + str(fault))
+            print("       " + str(fault), flush=True)
         self.failed += bool(faults)
         return not faults
 

@@ -103,6 +103,14 @@ class Limit(unittest.TestCase):
         self.assertEqual(signal.getsignal(signal.SIGHUP), signal.SIG_IGN, "the check put back another handler")
 
 
+class Log(unittest.TestCase):
+    def test_what_is_wrong_is_in_a_log_file_as_soon_as_the_step_is_over(self):
+        with tempfile.TemporaryDirectory() as folder, open(Path(folder) / "log", "w") as log:
+            with contextlib.redirect_stdout(log):
+                check.Run(Path(folder)).step("a check", ["what is wrong"])
+            self.assertIn("what is wrong", (Path(folder) / "log").read_text(), "read while the check still runs")
+
+
 class Sections(unittest.TestCase):
     THEIRS = ["[platformio]\n[env]\n[esp32]\n[env:native_extradio]\n", "[env:E22-DevKitC]\n"]
 
