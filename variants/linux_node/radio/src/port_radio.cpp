@@ -3,7 +3,6 @@
 
 #include <arpa/inet.h>
 #include <cerrno>
-#include <csignal>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -68,8 +67,6 @@ void readPassword(const char* file) {
 
 // Not read at first use: their setup takes the password's length before it calls anything of ours.
 extern "C" void port_radio_init(void) {
-    // Their glue sends without MSG_NOSIGNAL: an air or bridge that went away must not end the node.
-    std::signal(SIGPIPE, SIG_IGN);
     const std::string target = port_conf("radio", "");
     if (target.empty()) {
         std::printf("[RADIO] no radio= given: this node has no radio\n");

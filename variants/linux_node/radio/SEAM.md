@@ -32,7 +32,7 @@ delay are made by the air, not by the transport.
   with `-Wl,--wrap=send`: after each write on the glue's socket ours calls the core's
   `port_clock_radio_wrote()`. Every other send() passes through untouched.
 - Their weak `externalRadioNetworkReady()` (means Wi-Fi) is answered by ours: always true.
-- SIGPIPE is ignored: their send() has no MSG_NOSIGNAL (lwIP needs none).
+- Their send() has no MSG_NOSIGNAL (lwIP needs none): the core ignores SIGPIPE for every part (`core/include/port.h`).
 
 ## What the other side must do (air, bridge)
 - One listener per node; HELLO carries no node id.
