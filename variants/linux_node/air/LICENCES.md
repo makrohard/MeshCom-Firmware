@@ -1,4 +1,4 @@
-# Licences of what port/air uses
+# Licences of what the air uses
 
 | What | Where | Licence | Changed |
 |---|---|---|---|

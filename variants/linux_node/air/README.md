@@ -26,7 +26,10 @@ A real board in the simulated mesh: `meshcom-air-cable --a <socket of a mesh nod
 of `src/cable.cpp`), air on `--clock real`. Not run with a bridge and a radio yet, and it has no check now (its
 old one ran against the prototype's stand-in node).
 
-The one clock (rules: top of `src/main.cpp`): the air checks its own promise and ends with exit code 5 when a
+The one clock (rules: top of `src/main.cpp`): at one time the frames that end come first, in the order they
+were made; then the requests of every node that waits for that time are read, in the order of the `node` lines;
+both twice, so that a result made by a later node still reaches an earlier one at that time. The air checks
+its own promise and ends with exit code 5 when a
 frame or the end of a node's own frame reaches that node before the free time it was given (its mesh: `real3`).
 A node asks the air only when something can reach it: twenty stand-in nodes of the prototype ran 45 simulated
 seconds in 3 real seconds (10 on a busy PC); asking every millisecond gave the same `air.log` in 284 seconds

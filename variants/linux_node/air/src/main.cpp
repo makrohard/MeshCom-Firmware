@@ -23,7 +23,10 @@
 //   of the node: after it wrote to the radio socket it sends `WAIT <its time now>` before
 //   its clock moves, so the air reads the request at the time it was made; and it never
 //   passes <free> without a WAIT. The air acts only while every node is blocked in a WAIT,
-//   always for the earliest time first: that makes a run repeat exactly.
+//   always for the earliest time first: that makes a run repeat exactly. At one time the
+//   frames that end come first, in the order they were made; then the requests of every
+//   node that waits for that time are read, in the order of the `node` lines; both twice,
+//   so that a result made by a later node still reaches an earlier one at that time.
 #include <arpa/inet.h>
 #include <fcntl.h>
 #include <netinet/in.h>

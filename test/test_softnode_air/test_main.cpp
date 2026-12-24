@@ -282,6 +282,7 @@ void test_events_of_the_same_microsecond_come_in_the_order_they_were_made() {
     two.run();
     const std::string log = two.log.str();
     TEST_ASSERT_TRUE(log.find("LOST B #1 from=A") != std::string::npos);
+    TEST_ASSERT_TRUE(log.find("LOST B #2 from=C") != std::string::npos);
     TEST_ASSERT_TRUE(log.find("LOST B #1 from=A") < log.find("LOST B #2 from=C"));  // as they were sent
 
     World one("node A\nnode B\nnode C\nlink A B\nlink A C\n");  // one frame, two receivers
