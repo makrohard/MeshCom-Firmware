@@ -14,6 +14,10 @@ MeshCom that uses one more name fails the build with that name; the answer is on
 - `Serial`: the console on stdin and stdout. `Serial1`, `Serial2`: a device, FIFO or file named by
   `serial1=<path>` / `serial2=<path>`; a real line is set to raw bytes at the firmware's speed and is
   written to as well, a FIFO or file is only read.
+- GPS: with the PC's clock, from a feed on `serial1=<path>` (as `gpspipe -r > fifo` gives it). With the
+  simulated clock there is no GPS: nothing feeds the port at simulated times, and a recording gave no
+  fix there (3,000 sentence pairs, 120 simulated seconds, every report "fix:no"). Cost: a mesh run on
+  the simulated clock has no position or date from GPS.
 - `ESP.restart()`, `esp_restart()`: the program starts again with the same arguments; shutdown handlers run first.
 - The hardware address: made once from the seed, kept in `<folder>/mac`.
 
