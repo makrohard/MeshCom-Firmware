@@ -270,8 +270,9 @@ def main():
             os.sched_setaffinity(0, {random.choice(list(os.sched_getaffinity(0)))})  # and one core, any
         started = time.monotonic()
         failures = run_once(test, air, run_dir, names, args.limit)
-        print(f"run {attempt + 1}: {test['until'] / 1000:g} simulated seconds in "
-              f"{time.monotonic() - started:.1f} real seconds")
+        took = f"{time.monotonic() - started:.1f} real seconds"
+        print(f"run {attempt + 1}: failed after {took}" if failures else
+              f"run {attempt + 1}: {test['until'] / 1000:g} simulated seconds in {took}")
         failures += [f"node {name} has the real network on (see {run_dir}/{name}.err)"
                      for name in nodes_on_the_network(run_dir)]
         for text in failures:

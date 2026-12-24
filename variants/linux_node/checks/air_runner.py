@@ -51,6 +51,7 @@ class Runner(Mesh):
         code, said = self.run_mesh(REAL2, "--replay")
         self.assertEqual(code, 0, said)
         self.assertIn("ok   replay: both runs gave the same air.log and node output", said)
+        self.assertEqual(said.count(" simulated seconds in "), 2, said)  # each run says how long it took
 
     def test_a_run_folder_with_a_long_path_passes(self):
         folder = "/".join(["a-folder-with-a-long-name-0123456789"] * 4)
@@ -126,6 +127,8 @@ class Runner(Mesh):
         code, said = self.run_mesh(changed("args A --seed={seed}01\n", "args A --seed={seed}01 not-an-option\n"))
         self.assertEqual(code, 1, said)
         self.assertIn("FAIL node A ended before the air", said)
+        self.assertIn("run 1: failed after ", said)  # and not how many simulated seconds: it did not run them
+        self.assertNotIn(" simulated seconds in ", said)
 
     def follow_the_clock(self, pause_s, step_us):
         """20 simulated seconds with a stand-in node that only answers the clock, under a limit of 3 s."""
