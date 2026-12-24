@@ -22,6 +22,7 @@
 
 #include "../../variants/linux_node/checks/unit_child.h"
 #include "Arduino.h"
+#include "esp_system.h"
 #include "esp_task_wdt.h"
 #include "port.h"
 
@@ -219,10 +220,28 @@ static int tasks_scene() {
     return 0;
 }
 
+// Writes into <folder>/got: "first;" at the first start, "handler;" when the shutdown handler it set up
+// ran, "again" at the second start. It restarts with ESP.restart() when --how=class, else with esp_restart().
+static void shutdown_handler() {
+    std::ofstream(std::filesystem::path(port_dir()) / "got", std::ios::app) << "handler;";
+}
+
+static int shutdown_scene() {
+    std::filesystem::path got = std::filesystem::path(port_dir()) / "got";
+    if (std::filesystem::exists(got)) {
+        std::ofstream(got, std::ios::app) << "again";
+        return 0;
+    }
+    std::ofstream(got) << "first;";
+    esp_register_shutdown_handler(shutdown_handler);
+    if (port_conf("how", "") == std::string("class")) ESP.restart();
+    esp_restart();
+}
+
 // The node of a check: spin = one task never waits; turns = two tasks only hand the baton to each other;
 // sleep = every task sleeps. It ends with 0 after --for_s real seconds, unless the guard ends it before.
 // console = console_scene(), restart = restart_scene(), clock = clock_scene(), pipe = pipe_scene(),
-// tasks = tasks_scene().
+// tasks = tasks_scene(), shutdown = shutdown_scene().
 static int scene(int argc, char **argv) {
     port_init(argc, argv);
     port_sched_start("main");
@@ -233,6 +252,7 @@ static int scene(int argc, char **argv) {
     if (name == "pipe") _exit(pipe_scene());
     if (port_conf_int("err_full", 0)) fill_stderr();
     if (name == "tasks") _exit(tasks_scene());
+    if (name == "shutdown") _exit(shutdown_scene());
     if (name == "spin") port_task_create(spinner, nullptr, "spinner", 2);
     if (name == "turns") {
         port_task_create(taker_of_turns, nullptr, "other", 1);
@@ -312,6 +332,14 @@ static void test_a_write_to_a_pipe_that_nobody_reads_fails_and_the_node_stays() 
 static void test_tasks_a_queue_and_semaphores_as_the_firmware_uses_them() {
     TEST_ASSERT_EQUAL(0, node("tasks", {"--scene=tasks", "--clock=sim"}));
     TEST_ASSERT_EQUAL_STRING("binary 010;full 110;queue 12345 250;shared 6", file_of("tasks", "got").c_str());
+}
+
+// The firmware restarts by both names; on a board ESP.restart() is esp_restart().
+static void test_a_restart_by_either_name_runs_the_shutdown_handlers_before_the_new_start() {
+    TEST_ASSERT_EQUAL(0, node("down1", {"--scene=shutdown", "--clock=sim", "--how=class"}));
+    TEST_ASSERT_EQUAL_STRING("first;handler;again", file_of("down1", "got").c_str());
+    TEST_ASSERT_EQUAL(0, node("down2", {"--scene=shutdown", "--clock=sim"}));
+    TEST_ASSERT_EQUAL_STRING("first;handler;again", file_of("down2", "got").c_str());
 }
 
 // ---- console lines at a given time: every check is a node of its own, its standard input made here ----
@@ -530,6 +558,7 @@ int main(int argc, char **args) {
     RUN_TEST(test_tasks_that_only_take_turns_are_alive);
     RUN_TEST(test_a_write_to_a_pipe_that_nobody_reads_fails_and_the_node_stays);
     RUN_TEST(test_tasks_a_queue_and_semaphores_as_the_firmware_uses_them);
+    RUN_TEST(test_a_restart_by_either_name_runs_the_shutdown_handlers_before_the_new_start);
     RUN_TEST(test_a_timed_console_line_is_held_to_its_time_and_then_read_whole);
     RUN_TEST(test_console_lines_keep_their_order_and_a_line_whose_time_is_over_is_read_at_once);
     RUN_TEST(test_a_timed_line_the_firmware_has_begun_to_read_goes_back_whole_at_a_restart);

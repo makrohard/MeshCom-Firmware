@@ -15,7 +15,7 @@ size_t heap_or_none(uint32_t caps) { return (caps & MALLOC_CAP_SPIRAM) ? 0 : kFr
 
 EspClass ESP;
 
-void EspClass::restart() { port_restart(); }
+void EspClass::restart() { esp_restart(); }
 uint32_t EspClass::getFreeHeap() { return kFreeHeap; }
 uint32_t EspClass::getMinFreeHeap() { return kFreeHeap; }
 uint32_t EspClass::getMaxAllocHeap() { return kFreeHeap; }
