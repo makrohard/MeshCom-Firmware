@@ -46,7 +46,7 @@ class Preferences {
     size_t getBytesLength(const char *key);
     size_t getBytes(const char *key, void *buf, size_t maxLen);      // 0 when it does not fit
 
-    enum Type : uint8_t { I8, U8, I16, U16, I32, U32, I64, U64, FLT, DBL, STR, BLOB };
+    enum Type : uint8_t { I8, U8, U16, I32, U32, FLT, DBL, STR, BLOB };
 
   private:
     size_t put(const char *key, Type type, const void *data, size_t len);

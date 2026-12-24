@@ -17,7 +17,7 @@
 #include <type_traits>
 
 typedef Preferences::Type Type;
-static const char *const kTypeName[] = {"i8", "u8", "i16", "u16", "i32", "u32", "i64", "u64", "flt", "dbl", "str", "blob"};
+static const char *const kTypeName[] = {"i8", "u8", "u16", "i32", "u32", "flt", "dbl", "str", "blob"};
 static const int kTypes = sizeof kTypeName / sizeof kTypeName[0];
 static const size_t kNameMax = 15;        // NVS: namespace and key names have 1 to 15 characters
 static const size_t kNominalTotal = 65536; // storage figures are nominal, the disk is the real limit
@@ -50,12 +50,9 @@ static std::string toText(const Entry &e) {
     switch (e.type) {
     case Preferences::I8: return std::to_string(as<int8_t>(e.data));
     case Preferences::U8: return std::to_string(as<uint8_t>(e.data));
-    case Preferences::I16: return std::to_string(as<int16_t>(e.data));
     case Preferences::U16: return std::to_string(as<uint16_t>(e.data));
     case Preferences::I32: return std::to_string(as<int32_t>(e.data));
     case Preferences::U32: return std::to_string(as<uint32_t>(e.data));
-    case Preferences::I64: return std::to_string(as<int64_t>(e.data));
-    case Preferences::U64: return std::to_string(as<uint64_t>(e.data));
     case Preferences::FLT: snprintf(buf, sizeof buf, "%.9g", as<float>(e.data)); return buf;
     case Preferences::DBL: snprintf(buf, sizeof buf, "%.17g", as<double>(e.data)); return buf;
     case Preferences::STR:
@@ -103,12 +100,9 @@ static bool fromText(Type type, const std::string &text, std::string &data) {
     switch (type) {
     case Preferences::I8: return intFromText<int8_t>(text, data);
     case Preferences::U8: return intFromText<uint8_t>(text, data);
-    case Preferences::I16: return intFromText<int16_t>(text, data);
     case Preferences::U16: return intFromText<uint16_t>(text, data);
     case Preferences::I32: return intFromText<int32_t>(text, data);
     case Preferences::U32: return intFromText<uint32_t>(text, data);
-    case Preferences::I64: return intFromText<int64_t>(text, data);
-    case Preferences::U64: return intFromText<uint64_t>(text, data);
     case Preferences::FLT: {
         float v = strtof(text.c_str(), &end);
         data.assign((const char *)&v, sizeof v);
