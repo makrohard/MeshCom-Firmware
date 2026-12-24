@@ -169,7 +169,7 @@ def main():
                 work / f"mesh{nodes}", "-D", f"bin={air}", "-D", f"node_bin={node}", "-D", "seed=1", "--replay"])
         # Every checks/*.py is a unittest file of one part (checks/softnode.py says what it gets).
         env = dict(os.environ, SOFTNODE_NODE=str(node), SOFTNODE_AIR=str(air), SOFTNODE_WORK=str(work),
-                   PYTHONDONTWRITEBYTECODE="1")
+                   SOFTNODE_SET=args.set, PYTHONDONTWRITEBYTECODE="1")
         if args.set == "full" and args.bridge:
             env["SOFTNODE_BRIDGE"] = str(args.bridge.resolve())
         for proofs in sorted((ours / "checks").glob("*.py")):

@@ -5,6 +5,7 @@ tools/check runs every checks/*.py as a unittest file and says where things are,
   SOFTNODE_AIR     the folder with meshcom-air and meshcom-air-cable
   SOFTNODE_WORK    a folder for this run; each proof file gets its own folder below it
   SOFTNODE_BRIDGE  a meshcom-loraham-bridge binary; only `check full --bridge` gives it
+  SOFTNODE_SET     quick or full: a long proof runs in full only (@unittest.skipUnless(softnode.FULL, ...))
 
 A proof file uses it like this:
 
@@ -29,6 +30,7 @@ from pathlib import Path
 NODE = os.environ.get("SOFTNODE_NODE", "")
 AIR = os.environ.get("SOFTNODE_AIR", "")
 BRIDGE = os.environ.get("SOFTNODE_BRIDGE", "")
+FULL = os.environ.get("SOFTNODE_SET") == "full"
 
 
 def address(n):
