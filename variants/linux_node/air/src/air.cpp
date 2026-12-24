@@ -18,7 +18,9 @@ uint64_t mix(uint64_t x) {  // splitmix64 finalizer
 }
 
 bool same_channel(const extradio::RadioConfig& a, const extradio::RadioConfig& b) {
-    return a.freq_hz == b.freq_hz && a.bw_hz == b.bw_hz && a.sf == b.sf &&
+    // A LoRa receiver hears a sender up to a quarter of the bandwidth off its own frequency.
+    const uint32_t off = a.freq_hz > b.freq_hz ? a.freq_hz - b.freq_hz : b.freq_hz - a.freq_hz;
+    return off <= a.bw_hz / 4 && a.bw_hz == b.bw_hz && a.sf == b.sf &&
            a.sync_word == b.sync_word;
 }
 

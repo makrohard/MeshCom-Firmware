@@ -235,6 +235,26 @@ void test_another_lora_setting_hears_nothing() {
     TEST_ASSERT_TRUE(w.got.rx.empty());  // control with the same setting: test_delivery
 }
 
+// What B receives when it listens off_hz beside A's frequency (MeshCom's setting, 250 kHz wide).
+int heard_off_by(int32_t off_hz) {
+    World w("node A\nnode B\nlink A B\n");
+    extradio::RadioConfig other = meshcom();
+    other.freq_hz += off_hz;
+    w.air.node_up(1, other, 0);
+    TEST_ASSERT_TRUE(w.send("A", 0));
+    w.run();
+    return w.got.count(1);
+}
+
+void test_radios_up_to_a_quarter_of_the_bandwidth_apart_hear_each_other() {
+    for (int32_t side : {1, -1}) {  // the receiver above and below the sender
+        TEST_ASSERT_EQUAL(1, heard_off_by(side * 12));  // the firmware's rounding against a round number
+        TEST_ASSERT_EQUAL(1, heard_off_by(side * 62500));  // exactly a quarter of 250 kHz
+        TEST_ASSERT_EQUAL(0, heard_off_by(side * 62501));
+        TEST_ASSERT_EQUAL(0, heard_off_by(side * 100000));
+    }
+}
+
 // The clock's promise rests on this: no frame is shorter than shortest_frame_us().
 void test_no_frame_is_shorter_than_the_shortest_frame() {
     World w("node A\nnode B\nlink A B\n");
@@ -317,6 +337,7 @@ int main() {
     RUN_TEST(test_the_first_of_overlapping_frames_arrives_if_it_is_6_db_stronger);
     RUN_TEST(test_a_node_that_hears_a_frame_finds_the_channel_busy);
     RUN_TEST(test_another_lora_setting_hears_nothing);
+    RUN_TEST(test_radios_up_to_a_quarter_of_the_bandwidth_apart_hear_each_other);
     RUN_TEST(test_no_frame_is_shorter_than_the_shortest_frame);
     RUN_TEST(test_a_node_that_is_down_neither_receives_nor_sends);
     RUN_TEST(test_loss_follows_the_seed);

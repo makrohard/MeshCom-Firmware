@@ -3,7 +3,8 @@
 // No sockets and no clock in here: the caller hands in the time (microseconds)
 // with every call, so the same calls give the same result. Rules:
 //   * A frame from A reaches B only if the layout has a link A > B and both
-//     radios use the same frequency, bandwidth, spreading factor and sync word.
+//     radios use the same bandwidth, spreading factor and sync word, with
+//     frequencies at most a quarter of the bandwidth apart.
 //   * It is on the air for its LoRa time on air and arrives after the link's delay.
 //   * Capture: of frames that overlap in time at a receiver, the receiver stays
 //     with the one that began first there. That one arrives if its link's rssi
