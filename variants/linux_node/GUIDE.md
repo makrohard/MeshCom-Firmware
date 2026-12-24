@@ -25,7 +25,8 @@ The programs are then `.pio/build/linux_node/meshcom-node` and `.pio/build/linux
 Raspberry Pi: the same command built both programs for aarch64 (Debian 13, in emulation). Built, not started
 on a Pi by us.
 
-The commands of this guide name the node as `meshcom-node`. For that, in the checkout's folder:
+The commands of this guide name the node as `meshcom-node`. For that, once in every terminal you use, in the
+checkout's folder:
 
     PATH=$PWD/.pio/build/linux_node:$PATH
 
@@ -35,7 +36,7 @@ One node is one process with one folder. The folder is made when it is missing:
     meshcom-node --dir=n1 --net_addr=127.0.0.1 --net_port_80=8080
 
 The node's console is this terminal; each command of this guide that starts a program keeps its terminal, so
-give each a terminal of its own. Its page is then at `http://127.0.0.1:8080/`. A normal user cannot open
+give each a terminal of its own. The node's page is then at `http://127.0.0.1:8080/`. A normal user cannot open
 port 80, so `--net_port_80=<port>` gives the page another port. Without `--net_addr` the node takes its ports
 on every address of the PC.
 
