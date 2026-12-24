@@ -69,13 +69,13 @@ to the air and after no other.
 `checks/radio.py`, all on the built node, no radio used:
 - always (`tools/check quick`): a `radio=` value of the wrong form ends the node with 64, a missing Unix
   socket or a bridge that is not there does not.
-- with the bridge binary (`tools/check full --bridge <binary>`, bridge 609fcabca = v0.4.0, its fake radio):
-  a new node links with the power of its settings and a bridge that allows less refuses it; a position
-  report and a text go out and the bridge's answer reaches the firmware ("RF-sent"), nothing goes out
-  without a call sign; a node that started before its bridge links when the bridge comes, and again after the
-  bridge was started again; the keepalive
-  cases above; the password file, right and wrong; MeshCom's page still answers while the radio is linked.
-- with a loraham-pi-control checkout too (`SOFTNODE_LHPC=<checkout>`): the bridge's real backend against
+- with the bridge binary (`tools/check full --bridge <binary>`, bridge 609fcabca = v0.4.0, its fake radio): a
+  new node links with the power of its settings and a bridge that allows less refuses it; a position report
+  and a text go out and the bridge's answer reaches the firmware ("RF-sent"), nothing goes out without a call
+  sign and no answer comes at a bridge that refused the node; a node that started before its bridge links when
+  the bridge comes, and again after the bridge was started again; the keepalive cases above; the password
+  file, right and wrong; MeshCom's page still answers while the radio is linked.
+- with a loraham-pi-control checkout too (`--lhpc <checkout>`): the bridge's real backend against
   simulated LoRaHAM daemons (`checks/radio/fake_daemon.py` starts LHPC's own stand-in, one per node, wired
   like one channel). A frame travels daemon -> bridge -> glue -> firmware: a node repeats a position report
   it is handed and lists its sender with the daemon's RSSI; two nodes behind two bridges hear each other,

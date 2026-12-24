@@ -62,7 +62,7 @@ class Bridges(softnode.Case):
     def daemons(self, *names):
         """Start one simulated LoRaHAM daemon per name, wired to each other; returns the process and
         per name the bridge options that lead to its sockets."""
-        self.need(LHPC, "no loraham-pi-control checkout: set SOFTNODE_LHPC")
+        self.need(LHPC, "no loraham-pi-control checkout: `check full --lhpc <checkout>`, by hand SOFTNODE_LHPC")
         starter = Path(__file__).parent / "radio/fake_daemon.py"
         process = self.program("daemons", [sys.executable, starter, LHPC, *names], stdin=subprocess.PIPE)
         self.seen("daemons.out", "ready", 20)
@@ -139,6 +139,18 @@ class Radio(Bridges):
         self.say(node, "A", "::hello from linux")
         self.seen("A.out", "XX0AAA-1>*:hello from linux", 10)
         self.seen("A.out", "ext-TX RF-sent", 15, count=answers + 2)
+        # Control: the same node at a bridge that allows one dBm less than its power still makes its
+        # frame, and no answer comes for it: nothing went to a radio.
+        power = int(re.search(r"power (\d+) dBm", self.seen("bridgeA.out", LINKED, 1)).group(1))
+        node.kill()
+        node.wait()
+        strict = self.bridge("strict", ceiling=power - 1)
+        low = self.start("low", f"--net_addr={softnode.address(2)}", f"--radio=tcp:127.0.0.1:{strict}", folder="A")
+        self.seen("strict.out", "XR CONFIGURE refused", 40)
+        self.say(low, "low", "--loradebug on", "::hello to nobody")
+        self.seen("low.out", "XX0AAA-1>*:hello to nobody", 10)
+        self.assertIsNone(self.wait_line("low.out", "ext-TX RF-sent", 10), "a refused node got a radio answer")
+        self.assertEqual(self.count("strict.out", LINKED), 0)
 
     def test_a_node_without_bridge_runs_and_links_when_the_bridge_comes(self):
         port = softnode.free_port()
