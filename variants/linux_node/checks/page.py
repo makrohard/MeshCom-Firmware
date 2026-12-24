@@ -97,7 +97,8 @@ class Page(softnode.Case):
         self.assertIn('"returncode":0', fetch(a, web, "/setparam/?utcoffset=1.5", session)[1])
         self.assertIn('"utcoffset":"1.5"', fetch(a, web, "/getparam/?utcoffset", session)[1])
         self.assertEqual(fetch(a, web, "/setparam/?nosuchname=1", session)[0], 422, "control: an unknown setting")
-        self.assertNotIn("1.5", fetch(b, web, "/getparam/?utcoffset")[1], "control: node B took A's value")
+        self.assertIn('"utcoffset":"1.0"', fetch(b, web, "/getparam/?utcoffset")[1],
+                      "control: node B does not keep its own value")
         nodes["A"].kill()
         nodes["A"].wait()
         nodes["A"] = self.start("A-again", f"--net_addr={a}", f"--net_port_80={web}", folder="A")
@@ -110,12 +111,11 @@ class Page(softnode.Case):
         # the list right after it, so does this proof.
         sent = fetch(a, web, "/?sendmessage&tocall=XX1BBB-2&message=page%20proof%2042", session)[1]
         self.assertIn("sendmessage ok", sent)
-        self.assertTrue("page proof 42" in fetch(a, web, "/?page=messages", session)[1],
-                        "the message is not in the page's own message list")
         self.assertEqual(fetch(a, web, "/?sendmessage&tocall=XX1BBB-2&message=no%20login")[0], 401,
                          "control: a message without a login")
-        self.assertFalse("no login" in fetch(a, web, "/?page=messages", session)[1],
-                         "control: the message without a login is in the list")
+        messages = fetch(a, web, "/?page=messages", session)[1]
+        self.assertTrue("page proof 42" in messages, "the message is not in the page's own message list")
+        self.assertFalse("no login" in messages, "control: the message without a login is in the list")
 
 
 @unittest.skipUnless(softnode.FULL, "full set only")
