@@ -1,5 +1,5 @@
 """Proofs of what a link line gives, on real nodes: a check runs meshes/hidden3.mesh and reads the
-run's air.log; a control is the same mesh with one value changed, which must show in the log."""
+run's air.log and the nodes' output; a control is the same mesh with one value or one link changed."""
 import re
 import unittest
 

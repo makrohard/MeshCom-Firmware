@@ -1,6 +1,6 @@
 # Three real MeshCom nodes, the outer two hidden from each other.
 # Call: run_mesh.py <this file> --dir <folder> -D bin=<dir of meshcom-air> -D node_bin=<path of
-# meshcom-node> -D seed=1 [--replay]. checks/air_links.py reads air.log of this mesh.
+# meshcom-node> -D seed=1 [--replay]. checks/air_links.py reads air.log and the nodes' output.
 #
 #   A ---- B ---- C        A and C both hear B and are heard by B; A and C do not hear each other.
 #
