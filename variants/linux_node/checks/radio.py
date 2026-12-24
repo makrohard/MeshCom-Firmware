@@ -234,8 +234,38 @@ class Radio(softnode.Case):
         self.seen("lonely.out", "[loraham] cannot start daemon connect", 30)
         self.assertEqual(self.count("lonely.out", LINKED), 0)
 
-if __name__ == "__main__":
-    unittest.main()
+    def test_two_nodes_hear_each_other_through_two_bridges(self):
+        daemons, options = self.daemons("A", "B")
+        a = self.named("A", 1, self.bridge("bridgeA", *options["A"]), "bridgeA", "XX0AAA-1")
+        b = self.named("B", 2, self.bridge("bridgeB", *options["B"]), "bridgeB", "XX0BBB-2")
+
+        def wire(setting):
+            daemons.stdin.write(f"wire {setting}\n".encode())
+            daemons.stdin.flush()
+
+        def heard(count):
+            """B's heard list entry of A, the `count`-th time it is asked for."""
+            self.say(b, "B", "--mheard")
+            return self.seen("B.out", "[MH] call=XX0AAA-1 ", 10, count=count)
+
+        # Control first: with the wire off a position report of A leaves A's bridge and goes nowhere.
+        wire("off")
+        before = self.count("daemons.out", "tx A 21")  # 0x21 = "!", a position report
+        self.say(a, "A", "--sendpos")
+        lost = self.seen("daemons.out", "tx A 21", 15, count=before + 1)
+        lost_id = bytes.fromhex(lost.split()[2][2:10])[::-1].hex().upper()  # as the firmware prints a message id
+        wire("-77 4")
+        self.say(a, "A", "::hello from A")
+        self.seen("B.out", "XX0AAA-1>*:hello from A", 20)
+        self.seen("B.out", "rssi=-77 snr=4 hex=3A", 5)
+        self.assertIn("rssi=-77dBm", heard(1))
+        self.assertNotIn(f"x{lost_id}", (self.work / "B.out").read_text(errors="replace"))
+        # Control: the figures are the daemon's, not constants: the next frame comes with other ones.
+        wire("-101 -3")
+        self.say(a, "A", "::again from A")
+        self.seen("B.out", "XX0AAA-1>*:again from A", 20)
+        self.seen("B.out", "rssi=-101 snr=-3 hex=3A", 5)
+        self.assertIn("rssi=-101dBm", heard(2))  # the heard list keeps an SNR of its own making
 
 
 if __name__ == "__main__":
