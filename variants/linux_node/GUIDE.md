@@ -25,12 +25,17 @@ The programs are then `.pio/build/linux_node/meshcom-node` and `.pio/build/linux
 Raspberry Pi: the same command built both programs for aarch64 (Debian 13, in emulation). Built, not started
 on a Pi by us.
 
+The commands of this guide name the node as `meshcom-node`. For that, in the checkout's folder:
+
+    PATH=$PWD/.pio/build/linux_node:$PATH
+
 ## 3. First start
 One node is one process with one folder. The folder is made when it is missing:
 
     meshcom-node --dir=n1 --net_addr=127.0.0.1 --net_port_80=8080
 
-The node's console is this terminal. Its page is then at `http://127.0.0.1:8080/`. A normal user cannot open
+The node's console is this terminal; each command of this guide that starts a program keeps its terminal, so
+give each a terminal of its own. Its page is then at `http://127.0.0.1:8080/`. A normal user cannot open
 port 80, so `--net_port_80=<port>` gives the page another port. Without `--net_addr` the node takes its ports
 on every address of the PC.
 
@@ -48,8 +53,9 @@ more will do. The node restarts by itself 15 s after these settings. `--webpwd` 
 for. `--info` shows the settings.
 
 ## 4. One node with a real radio
-The node has no radio chip. It talks to `meshcom-loraham-bridge`, which talks to the radio. The bridge sets the
-power ceiling: `--max-power` is needed, and a node that asks for more is refused.
+The node has no radio chip. It talks to `meshcom-loraham-bridge`, which talks to the radio. The bridge is a
+program of its own; the file `PIN` has the address of its repository. The bridge sets the power ceiling:
+`--max-power` is needed, and a node that asks for more is refused.
 
 Run by us with the bridge's built-in fake radio:
 
@@ -74,18 +80,19 @@ One folder and one address each. Addresses 127.0.0.1, 127.0.0.2 and so on need n
     meshcom-node --dir=n1 --net_addr=127.0.0.1 --net_port_80=8080
     meshcom-node --dir=n2 --net_addr=127.0.0.2 --net_port_80=8080
 
-A node on a 127.x address reaches no server outside the PC. A node started without `--net_addr` while others
+A node on a 127.x address cannot reach MeshCom's server or a time server outside the PC. Name lookups and an
+APRS-IS server it does reach. A node started without `--net_addr` while others
 run cannot open its ports; it says so and runs on without them. A second node on a folder that is in use ends
-at once (part 13). One idle node took 6 MB of memory and 4 threads.
+at once (part 13). One node took 6 to 8 MB of memory; an idle one had 4 threads.
 
 ## 6. A simulated mesh
 A mesh is one text file: the nodes, which of them hear each other and how well, what each node is told on its
 console, and what the run must show. `meshes/` has examples. One command, given in the checkout's folder,
 runs the air and all nodes on a simulated clock:
 
-    python3 variants/linux_node/tools/run_mesh.py variants/linux_node/meshes/real2.mesh --dir mesh2 -D bin=$PWD/.pio/build/linux_air -D node_bin=$PWD/.pio/build/linux_node/meshcom-node -D seed=1 --replay
+    python3 variants/linux_node/tools/run_mesh.py variants/linux_node/meshes/real2.mesh --dir mesh2 -D bin=.pio/build/linux_air -D node_bin=.pio/build/linux_node/meshcom-node -D seed=1 --replay
 
-The two program paths must be whole paths. `--replay` runs the mesh a second time and compares: the same seed
+`--replay` runs the mesh a second time and compares: the same seed
 gives the same run, frame for frame. Five simulated minutes of two nodes, run twice, took 2 to 21 s here. The
 run's files are in `mesh2/run`: `air.log` has every frame, `<node>.out` each node's console. Another `-D
 seed=` gives another run.
@@ -109,7 +116,8 @@ On the simulated clock there is no GPS.
 ## 8. Gateway
 With `--gateway on` the node contacts what a board contacts: MeshCom's server (UDP port 1990) and a time server
 (NTP), both found by name through the PC's name server, and an APRS-IS server when one is set. While a name
-server does not answer, the whole node waits.
+server does not answer, the whole node waits. A gateway needs an address that reaches the network: start it
+without `--net_addr`, or with the PC's own address.
 
 To try it without a real server: `checks/gateway.py` starts stand-ins for all of them in a network of its
 own, from which no packet reaches a real server, and lets a text go from the radio to the server and back.
@@ -117,7 +125,7 @@ In the checkout's folder, about 70 s:
 
     SOFTNODE_NODE=$PWD/.pio/build/linux_node/meshcom-node SOFTNODE_AIR=$PWD/.pio/build/linux_air SOFTNODE_SET=full SOFTNODE_WORK=$PWD/gateway-try python3 variants/linux_node/checks/gateway.py
 
-`gateway-try` is a folder for the run's files; it has to exist.
+`gateway-try` is a folder for the run's files; the command makes it.
 
 ## 9. Settings
 They are in the node's folder, in `nvs/`, one text file per group (`Credentials.txt` has most of them), one
@@ -126,11 +134,15 @@ line per setting:
     str node_call XX0AA-1
 
 The files are written whole and renamed into place, so a power cut leaves the old or the new file, never half
-of one. They can be read and edited while the node is stopped. Backup: stop the node, copy the folder.
+of one. They can be read and edited while the node is stopped. The last line of a file, `end <number of
+settings>`, must fit: changing a value needs nothing more, but after a line was added or taken out the number
+has to be corrected, or the node does not start (part 13). Backup: stop the node, copy the folder.
 
     cp -a n1 n1.backup
 
-A node started on the copy had the same call sign and settings. Options of the start itself can also stand in
+A node started on the copy had the same call sign and settings. The folder holds the passwords as plain text
+and the node's hardware address: a backup is as secret as the node, and copy and original should not run at
+the same time. Options of the start itself can also stand in
 `<folder>/node.conf`, one `<option>=<value>` per line.
 
 ## 10. Running for long
@@ -142,7 +154,7 @@ Comes with the readings of the long run.
 | Radio | none in the node; frames go to the air or the bridge | the firmware's own channel check is not run |
 | WiFi, access point, static IP | accepted, change nothing | the WiFi fields have no effect; signal values read 0 |
 | `<call>.local` | not announced | the node is reached by address or by the PC's name |
-| Firmware update | not there | the update commands and the page say "not possible" |
+| Firmware update | not there | the update commands refuse; the page still shows its update part, its button "Check now" is answered "failed" |
 | Display, sensors, pins, battery | answer "not there" | no display, no button, battery shows 0 |
 | Bluetooth | off | no phone app over Bluetooth; page and network ports stay |
 | Watchdog | a node that hangs for 60 s ends with exit 70 | it is not restarted by itself; whoever starts it restarts it |
@@ -157,11 +169,11 @@ The whole lists: `core/STUBS.md`, `net/STUBS.md`, `radio/STUBS.md`, `store/STUBS
 The file `PIN` names the commit of MeshCom this folder was checked with. A newer MeshCom that uses an ESP32
 name this folder does not have yet fails the build with that name; the answer is one line. One trial move to
 MeshCom's newest commit of that day (two commits on) broke nothing, needed no new line and took about 20
-minutes. The steps are
-in `README.md`.
+minutes; that is the routine alone, a usual move spans more (MeshCom moved 203 commits in the 30 days before).
+The steps are in `README.md`.
 
 ## 13. When it does not start
-The node says why in one line and ends:
+The node says why in one line and ends. The most common lines:
 
 | Line | Exit | Meaning |
 |---|---|---|
@@ -169,7 +181,9 @@ The node says why in one line and ends:
 | `node: unknown option: <name> (command line or node.conf). The options: ...` | 64 | a mistyped option, on the command line or in `node.conf` |
 | `[RADIO] radio= must be unix:<path> or tcp:<ipv4>:<port>; not starting` | 64 | a wrong `--radio` value |
 | `[NET ]...radio=tcp: needs the network: set net_off=0, or use radio=unix:<path>; not starting` | 64 | a `tcp:` radio while the network is off (`net_off=1`) |
+| `[RADIO] cannot open radio_password_file; not starting` | 64 | the file named by `--radio_password_file` is missing or unreadable |
 | `node: <folder> is in use by another node (or cannot be written)` | 73 | two nodes on one folder |
+| `saved settings: <file> line <n>: the end line does not match the number of keys. The node does not start and changed nothing; repair or remove that file.` | 78 | a settings file edited by hand whose `end` line does not fit (part 9) |
 
 These lines come while the node runs on:
 
