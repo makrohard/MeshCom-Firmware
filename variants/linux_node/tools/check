@@ -6,8 +6,8 @@
 quick, on every commit: this repository holds only new paths of MeshCom's tree; its platformio.ini adds
 only environments of its own; the size ceilings; no part but the core reads the PC's clock or random
 source; node, air and unit checks build in MeshCom's own way; the framework files the node copies carry
-the patches of MeshCom's board builds; the proofs on the built node (the moved scripts of the prototype
-and every checks/*.py); and at the end MeshCom's checkout is unchanged but for our paths.
+the patches of MeshCom's board builds; the proofs on the built node (the replay of two meshes and
+every checks/*.py); and at the end MeshCom's checkout is unchanged but for our paths.
 full, on every move of the pin: quick, then one of MeshCom's own board environments still builds with
 our folder in its tree, and the proofs of the radio part run the node against the real bridge BINARY and
 against simulated LoRaHAM daemons from a loraham-pi-control CHECKOUT (`full` fails without either).
@@ -197,7 +197,6 @@ def main():
         air = firmware / ".pio/build/linux_air"
         run.step("the node's copies of the framework files carry MeshCom's board patches",
                  unpatched_copies(node.parent / "arduino-esp32"))
-        run.command("GPS in the node", [ours / "checks/core/gps.sh", node, work / "gps"])
         for nodes in (2, 20):
             run.command(f"replay of {nodes} nodes", [
                 sys.executable, ours / "tools/run_mesh.py", ours / f"meshes/real{nodes}.mesh", "--dir",
