@@ -4,7 +4,8 @@
 //
 //   net_addr=127.0.1.7     the node's own IPv4 address: every listening or bound socket of this
 //                          process uses it, and the node reports it as its IP.
-//                          Not set: all addresses of the PC, reported IP = the PC's own.
+//                          Not set: all addresses of the PC, reported IP = the PC's own; a second
+//                          node on the PC then needs other ports (net_port_<port>).
 //   net_port_80=18083      this node listens on 18083 where the firmware asks for 80.
 //                          One key per port; a port without one stays as asked.
 //   net_off=1              the node stays offline: no internet socket, no listening port, no name lookup.
