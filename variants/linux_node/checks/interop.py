@@ -2,14 +2,16 @@
 (MeshCom's ESP32 build in QEMU) on one simulated air, a message to the other's call each way, each
 acknowledged. The test runs in a network namespace of its own (net.py), as the gateway proof does.
 
-The emulator is not part of this tree. SOFTNODE_EMULATOR names a program that starts one emulator node and
-stays in the foreground: <program> <folder> <index> <web port> <console port> <radio port>. The node's page
+The emulator is not part of this tree. SOFTNODE_EMULATOR is the path of a program that starts one emulator
+node and stays in the foreground: <program> <folder> <index> <web port> <console port> <radio port>. The node's page
 then answers on 127.0.0.1:<web port>, and its radio connects to 127.0.0.1:<radio port>.
 """
+import http.client
 import os
 import subprocess
 import unittest
 import urllib.parse
+from pathlib import Path
 
 from gateway import until
 from net import in_own_namespace
@@ -22,11 +24,11 @@ LINUX, BOARD = "XX1LLL-1", "XX1EEE-2"
 
 
 def get(node, path):
-    """The text of one page of a node, "" when no answer comes. An emulator node's port is open before its
-    page is: a question asked too early is cut off or never answered."""
+    """The text of one page of a node, "" when no whole answer comes. An emulator node's port is open before
+    its page is: a question asked too early is cut off or never answered. A slow node cuts a page short."""
     try:
         return fetch(*node, path)[1]
-    except OSError:
+    except (OSError, http.client.HTTPException):
         return ""
 
 
@@ -56,17 +58,22 @@ class Interop(softnode.Case):
         # next start is then refused. In a process namespace of its own all of it ends with end_all()'s kill.
         radio_port = (self.work / "air/E.port").read_text().strip().rsplit(":", 1)[1]
         with open(self.work / "E.out", "ab") as out:
-            self.started.append(subprocess.Popen(
-                ["unshare", "-mpf", "--kill-child", "--mount-proc", "bash", EMULATOR, self.work / "E", "0",
+            starter = subprocess.Popen(
+                ["unshare", "-mpf", "--kill-child", "--mount-proc", Path(EMULATOR).resolve(), self.work / "E", "0",
                  str(board[1]), str(softnode.free_port()), radio_port],
-                stdout=out, stderr=subprocess.STDOUT, cwd=self.work))
+                stdout=out, stderr=subprocess.STDOUT, cwd=self.work)
+        self.started.append(starter)
+
+        def board_answers():
+            self.assertIsNone(starter.poll(), "the starter ended: " + (self.work / "E.out").read_text(errors="replace"))
+            return get(board, "/")
         # L repeats nothing: a repeat can fall into the moment in which the other node sends.
         self.seen("L.out", READY, 30)
         self.say(node, "L", f"--setcall {LINUX}", "--mesh off", "--setssid linux", "--setpwd linux", "--webserver on")
         self.seen("L.out", READY, 60, count=2)
         # MeshCom restarts a node 15 s after a new call: nothing is sent before the emulator node's radio
         # has come to the air a second time and its page shows the call.
-        until(self, lambda: get(board, "/"), 150, "the emulator node's page did not answer")
+        until(self, board_answers, 150, "the emulator node's page did not answer")
         get(board, "/setparam/?manualcommand=" + urllib.parse.quote(f"--setcall {BOARD}"))
         self.seen("air/air.log", " UP E ", 120, count=2)
         until(self, lambda: BOARD in get(board, "/"), 60, "the emulator node does not show its new call")
@@ -75,7 +82,8 @@ class Interop(softnode.Case):
         # wide; each is below the 300 s that tools/check gives a proof file.
         for sender, receiver, call, name, text in ((linux, board, BOARD, "E", "from linux to the board"),
                                                    (board, linux, LINUX, "L", "from the board to linux")):
-            self.assertNotIn(text, messages(receiver), "control: the receiver's page has the text before it was sent")
+            until(self, lambda: (page := messages(receiver)) and text not in page, 60,
+                  f"control: {name}'s page does not answer or has the text before it was sent")
             get(sender, "/?sendmessage&" + urllib.parse.urlencode({"tocall": call, "message": text},
                                                                   quote_via=urllib.parse.quote))
             until(self, lambda: text in messages(receiver), 120, f"{name}'s page does not show the message for it")
