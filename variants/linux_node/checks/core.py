@@ -60,6 +60,19 @@ class ConsoleFromAFile(softnode.Case):
         self.assertEqual(said.count("Call: <"), 1)
         self.assertGreater(said.index("Call: <"), said.rindex(READY), "the answer comes from the second start")
 
+    def test_a_timed_line_that_restarts_the_node_is_read_once(self):
+        said = self.said("timed", "@1000 --reboot\n@3000 --info\n@4000 --deepsleep\n")
+        self.assertEqual(said.count(READY), 2, "the node starts once, and once more by the timed --reboot")
+        self.assertEqual(said.count("Call: <"), 1)
+
+    def test_a_line_held_when_the_firmware_restarts_later_is_read_by_the_new_start(self):
+        # The firmware restarts 15 s after --setcall; the console has collected the next line long before.
+        # --pos shows the node's time: the new start reads the line when its own clock shows 20 s.
+        said = self.said("later", "--setcall XX0AA-1\n@20000 --pos\n@21000 --deepsleep\n")
+        self.assertEqual(said.count(READY), 2, "the node starts once, and once more after --setcall")
+        self.assertEqual(said.count("DATE: 2000.01.01 "), 1, "the held --pos line is read once")
+        self.assertIn("DATE: 2000.01.01 00:00:20", said, "and at its time")
+
 
 if __name__ == "__main__":
     unittest.main()

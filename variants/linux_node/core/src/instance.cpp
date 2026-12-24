@@ -1,5 +1,6 @@
 // What makes one node different from the next: its folder, its settings, its seed, its hardware address.
 #include "port.h"
+#include "HardwareSerial.h"
 
 #include <cerrno>
 #include <cstdio>
@@ -152,6 +153,7 @@ void port_mac(uint8_t mac[6]) {
 }
 
 void port_restart(void) {
+    Serial.before_restart();
     fflush(nullptr);
     // A board restart drops every connection. Here the new program would inherit the open sockets and
     // files and could not listen on its own ports again: close all but stdin, stdout and stderr.

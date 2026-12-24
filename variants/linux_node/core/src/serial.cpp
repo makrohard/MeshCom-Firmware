@@ -69,8 +69,7 @@ bool HardwareSerial::fill() {
         _held += (char)c;
         if (c != '\n') continue;
         size_t blank = _held.find_first_not_of("0123456789", 1);
-        _held_ms = 0;  // "@" without "<digits><blank>" is the firmware's own line: handed out as it is
-        if (blank == 1 || _held[blank] != ' ') break;
+        if (blank == 1 || _held[blank] != ' ') break;  // no "<digits><blank>": the firmware's line, as it is
         // Under a simulated clock the same input must give the same run: a file is whole before the
         // first read, a pipe or a terminal is written while the node runs.
         struct stat st;
@@ -80,12 +79,20 @@ bool HardwareSerial::fill() {
             exit(70);
         }
         _held_ms = strtoull(_held.c_str() + 1, nullptr, 10);
+        _held_bytes = (long)_held.size();
         _held.erase(0, blank + 1);
     }
     if (port_air_us() / 1000 < _held_ms) return false;
+    _held_bytes = 0;
     _peeked = (uint8_t)_held[0];
     _held.erase(0, 1);
     return true;
+}
+
+// The new program has the same standard input: it reads the held line again. A pipe or a terminal
+// cannot go back, there the line is lost.
+void HardwareSerial::before_restart() {
+    if (_held_bytes) lseek(_in, -_held_bytes, SEEK_CUR);
 }
 
 int HardwareSerial::available() { return fill() ? 1 : 0; }

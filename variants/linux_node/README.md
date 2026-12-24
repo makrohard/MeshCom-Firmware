@@ -30,7 +30,8 @@ was typed. Lines behind a held line wait too, and a line whose time is over is r
 in the air's clock when the node has one (`--clock=sim:unix:`), else it is what `millis()` shows. Under a
 simulated clock such lines need a file as standard input (`< lines.txt`): from a pipe or a terminal the
 same input would not give the same run, and the node ends with exit 70 at the first such line. A node
-that restarts reads on where it stopped; the line it held at that moment is lost.
+that restarts reads on where it stopped and reads a line it held at that moment again; from a pipe or a
+terminal that line is lost.
 
 ## The parts
 | Folder | What it is |

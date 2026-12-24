@@ -295,11 +295,11 @@ static void test_with_an_air_the_time_of_a_console_line_counts_in_the_airs_clock
     TEST_ASSERT_EQUAL_STRING("0=;4=;5=x\n;5001", file_of("con4", "got").c_str());
 }
 
-// The third line has its "@<ms> " in the middle: only a line's start counts.
+// The last line has its "@<ms> " in the middle: only a line's start counts.
 static void test_an_at_sign_without_digits_and_a_blank_or_inside_a_line_is_no_time() {
     TEST_ASSERT_EQUAL(0, node("con5", {"--scene=console", "--clock=sim", "--at=0"},
-                              file_with("con5", "@home\n@12x\nat@5 x\n")));
-    TEST_ASSERT_EQUAL_STRING("0=@home\n@12x\nat@5 x\n;1", file_of("con5", "got").c_str());
+                              file_with("con5", "@home\n@12x\n@ x\nat@5 x\n")));
+    TEST_ASSERT_EQUAL_STRING("0=@home\n@12x\n@ x\nat@5 x\n;1", file_of("con5", "got").c_str());
 }
 
 // The node says through a pipe of its own that it looked and found nothing; only then the line's rest is written.
