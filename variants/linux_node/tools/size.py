@@ -20,7 +20,9 @@ ROWS = {
     "net": (800, ("net/",)),
     "store": (550, ("store/",)),
     "radio": (205, ("radio/",)),
-    "build": (240, ("platformio.ini", "build.py")),
+    # 260 since the unit checks of air, store and net name their files and flags in native_softnode: no
+    # product code. It does not rise again without cutting first.
+    "build": (260, ("platformio.ini", "build.py")),
     "air and cable": (1350, ("air/",)),
     "runner": (300, ("tools/run_mesh.py",)),
     "check tools": (None, ("tools/check", "tools/size.py")),

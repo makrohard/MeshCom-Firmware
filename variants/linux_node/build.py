@@ -1,4 +1,4 @@
-"""PlatformIO script of the linux_node and linux_air environments: what platformio.ini cannot say.
+"""PlatformIO script of this folder's three environments: what platformio.ini cannot say.
 
 linux_node
 1. The ESP32 Arduino core's own files (String, Print, Stream, IPAddress, WiFiClient, WiFiServer, WiFiUDP,
@@ -13,6 +13,10 @@ linux_air
 4. The program is called meshcom-air, and the environment builds a second one, meshcom-air-cable: the
    cable's own file with MeshCom's client side of the radio protocol (lib/external_radio_*).
 5. The bridge's files under third_party are not ours to read either: their warnings are off.
+
+native_softnode
+6. The store's unit checks use Preferences, and that speaks String: the framework's String, Print and
+   Stream files are copied as in 1 and built into the unit programs.
 """
 import shutil
 from pathlib import Path
@@ -73,7 +77,12 @@ if env["PIOENV"] == "linux_node":  # noqa: F821
     env.Append(CPPPATH=[str(copy)])  # noqa: F821
     env.Append(LIBS=[env.BuildLibrary(str(copy / "build"), str(copy))])  # noqa: F821
     env.Replace(PROGNAME="meshcom-node")  # noqa: F821
-else:
+elif env["PIOENV"] == "linux_air":  # noqa: F821
     env.AddBuildMiddleware(without_warnings, "*/third_party/*")  # noqa: F821
     env.Replace(PROGNAME="meshcom-air")  # noqa: F821
     Default(cable_program(env))  # noqa: F821
+else:
+    copy = copy_framework_files(env)  # noqa: F821
+    env.Append(CPPPATH=[str(copy)])  # noqa: F821
+    env.BuildSources(str(copy / "build"), str(copy),  # noqa: F821
+                     "-<*> +<WString.cpp> +<stdlib_noniso.c> +<Print.cpp> +<Stream.cpp>")
