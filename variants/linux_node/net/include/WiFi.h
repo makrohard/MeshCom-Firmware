@@ -92,7 +92,6 @@ public:
     void setScanMethod(wifi_scan_method_t) {}
     void setSortMethod(wifi_sort_method_t) {}
     bool setHostname(const char *) { return true; }
-    bool setTxPower(wifi_power_t) { return true; }
     wifi_power_t getTxPower() { return WIFI_POWER_8_5dBm; }
 
     // No radio: the scan finds nothing, the link has no signal values.
