@@ -1,6 +1,6 @@
 // Unit checks of the node's start: settings, seed, simulated clock, hang guard, console lines at a given
 // time (variants/linux_node/core).
-// One process is one node, so this file is one start: folder with a node.conf, arguments, seed 1.
+// One process is one node, so this file is one start: folder with a node.conf, arguments, seed 2.
 // A check that needs a node of its own starts this program again with --scene=<name> (see scene()).
 #include <unity.h>
 
@@ -44,12 +44,13 @@ static void test_an_unknown_key_gives_the_default() {
     TEST_ASSERT_EQUAL(-3, port_conf_int("nowhere", -3));
 }
 
-// The first numbers of seed 1, computed apart from this code (splitmix64 into xoshiro256**, upper half).
-// Seed 2 would start with 0x1a28690d: a start that ignores --seed fails here.
+// The first numbers of seed 2, computed apart from this code (splitmix64 into xoshiro256**, upper half).
+// This program starts with --seed=2. Seed 1, which a simulated clock takes when no seed is given, starts
+// with 0xb3f2af6d: a start that ignores --seed fails here.
 static void test_the_seed_gives_the_same_numbers_on_every_computer() {
-    TEST_ASSERT_EQUAL_HEX32(0xb3f2af6d, port_random_u32());
-    TEST_ASSERT_EQUAL_HEX32(0x853b5596, port_random_u32());
-    TEST_ASSERT_EQUAL_HEX32(0x92f89756, port_random_u32());
+    TEST_ASSERT_EQUAL_HEX32(0x1a28690d, port_random_u32());
+    TEST_ASSERT_EQUAL_HEX32(0xb9bb8042, port_random_u32());
+    TEST_ASSERT_EQUAL_HEX32(0x2f1829af, port_random_u32());
 }
 
 static void test_simulated_time_moves_one_microsecond_per_reading() {
@@ -508,7 +509,7 @@ int main(int argc, char **args) {
         fclose(f);
     }
     std::string dir_arg = "--dir=" + dir.string();
-    char program[] = "test", clock[] = "--clock=sim", seed[] = "--seed=1", both[] = "--both=argument";
+    char program[] = "test", clock[] = "--clock=sim", seed[] = "--seed=2", both[] = "--both=argument";
     char *argv[] = {program, dir_arg.data(), clock, seed, both};
     port_init(5, argv);
 
