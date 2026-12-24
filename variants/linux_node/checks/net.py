@@ -8,14 +8,9 @@ import subprocess
 import unittest
 from pathlib import Path
 
-from page import READY, fetch, say
+from page import READY, fetch, net_lines, say
 
 import softnode
-
-
-def net_lines(case, name):
-    """Every line the net part itself wrote for the node `name` of a test."""
-    return [line for line in (case.work / f"{name}.err").read_text().splitlines() if line.startswith("[NET ]")]
 
 
 def ignores_sigpipe(status):

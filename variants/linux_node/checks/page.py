@@ -44,6 +44,11 @@ def say(case, node, name, line):
     case.assertTrue(case.wait_line(f"{name}.out", line, 10), f"node {name} did not read: {line}")
 
 
+def net_lines(case, name):
+    """Every line the net part itself wrote for the node `name` of a test."""
+    return [line for line in (case.work / f"{name}.err").read_text().splitlines() if line.startswith("[NET ]")]
+
+
 class Page(softnode.Case):
     def test_page_login_setting_and_message(self):
         a, b, web = softnode.address(1), softnode.address(2), softnode.free_port()
@@ -104,6 +109,32 @@ class Page(softnode.Case):
                          "control: a message without a login")
         self.assertFalse("no login" in fetch(a, web, "/?page=messages", session)[1],
                          "control: the message without a login is in the list")
+
+
+@unittest.skipUnless(softnode.FULL, "full set only")
+class TenNodes(softnode.Case):
+    def test_ten_nodes_show_ten_pages(self):
+        web = softnode.free_port()
+        places = {f"N{n}": (softnode.address(n), f"XX1TEN-{n}") for n in range(1, 11)}
+        nodes = {name: self.start(name, f"--net_addr={address}", f"--net_port_80={web}")
+                 for name, (address, _) in places.items()}
+        for name, (_, call) in places.items():
+            self.assertTrue(self.wait_line(f"{name}.out", READY, 60), f"node {name} did not start")
+            say(self, nodes[name], name, f"--setcall {call}")
+        for name, (address, call) in places.items():
+            self.assertTrue(f"{call} - Meshcom" in fetch(address, web, "/")[1],
+                            f"node {name} does not show its own page")
+        # Control: an eleventh node on the first one's place says so in one line and does not disturb it.
+        first, call = places["N1"]
+        self.start("N11", f"--net_addr={first}", f"--net_port_80={web}")
+        self.assertTrue(self.wait_line("N11.out", READY, 60), "the eleventh node did not start")
+        self.assertEqual(net_lines(self, "N11"), [
+            "[NET ]...network on", f"[NET ]...cannot open port {web} (asked 80) on {first}: Address already in use"])
+        self.assertTrue(f"{call} - Meshcom" in fetch(first, web, "/")[1],
+                        "node N1 lost its page to the eleventh")
+        # None of the ten met a taken port, of another node or of its own.
+        for name in places:
+            self.assertEqual(net_lines(self, name), ["[NET ]...network on"])
 
 
 if __name__ == "__main__":
