@@ -67,6 +67,29 @@ static void test_a_second_bind_to_the_same_place_is_refused() {
     close(second);
 }
 
+static int udp_socket_with_reuse() {
+    int fd = socket(AF_INET, SOCK_DGRAM, 0), on = 1;
+    setsockopt(fd, SOL_SOCKET, SO_REUSEADDR, &on, sizeof(on));
+    return fd;
+}
+
+static void test_a_second_udp_socket_does_not_share_the_port() {
+    // The framework's WiFiUDP asks for address reuse before it binds. Linux would then give a second
+    // node on the same address the same UDP port, and no line would say so.
+    int first = udp_socket_with_reuse(), second = udp_socket_with_reuse(), elsewhere = udp_socket_with_reuse();
+    TEST_ASSERT_EQUAL(0, bind_any(first, 1990));
+    errno = 0;
+    TEST_ASSERT_EQUAL(-1, bind_any(second, 1990));  // says "[NET ]...cannot open port" on stderr
+    TEST_ASSERT_EQUAL(EADDRINUSE, errno);
+    // Control: the same port on another address is free.
+    sockaddr_in other = any_address(1990);
+    inet_pton(AF_INET, (s_address.substr(0, s_address.size() - 1) + "2").c_str(), &other.sin_addr);
+    TEST_ASSERT_EQUAL(0, bind(elsewhere, (sockaddr *)&other, sizeof(other)));
+    close(first);
+    close(second);
+    close(elsewhere);
+}
+
 static void test_a_unix_socket_is_bound_as_asked() {
     sockaddr_un address = {};
     address.sun_family = AF_UNIX;
@@ -157,6 +180,7 @@ int main() {
     UNITY_BEGIN();
     RUN_TEST(test_a_bind_lands_on_the_nodes_address_and_port_setting);
     RUN_TEST(test_a_second_bind_to_the_same_place_is_refused);
+    RUN_TEST(test_a_second_udp_socket_does_not_share_the_port);
     RUN_TEST(test_a_unix_socket_is_bound_as_asked);
     RUN_TEST(test_the_network_is_on_and_a_socket_is_an_internet_socket);
     RUN_TEST(test_a_read_of_no_bytes_tells_an_open_connection_from_a_closed_one);

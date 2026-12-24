@@ -75,6 +75,13 @@ extern "C" int __wrap_bind(int fd, const struct sockaddr *addr, socklen_t len)
         a.sin_port = htons(net_node_port(ntohs(a.sin_port)));
     if (a.sin_addr.s_addr == htonl(INADDR_ANY) && net_node_addr() != 0)
         a.sin_addr.s_addr = net_node_addr();
+    // The framework's WiFiUDP asks for address reuse. Linux then lets a second node bind the same UDP
+    // port without an error. A datagram socket needs no reuse to come back after a restart, so the
+    // option goes and the second node gets the line below.
+    int type = 0, reuse = 0;
+    socklen_t size = sizeof(type);
+    if (getsockopt(fd, SOL_SOCKET, SO_TYPE, &type, &size) == 0 && type == SOCK_DGRAM)
+        setsockopt(fd, SOL_SOCKET, SO_REUSEADDR, &reuse, sizeof(reuse));
     int r = __real_bind(fd, (const struct sockaddr *)&a, sizeof(a));
     if (r != 0) {
         // Nobody above looks at the result, so say it here: a page that never answers must name

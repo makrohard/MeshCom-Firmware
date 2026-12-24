@@ -7,6 +7,7 @@ import hashlib
 import hmac
 import http.client
 import itertools
+import shutil
 import unittest
 
 import softnode
@@ -101,6 +102,7 @@ class Page(softnode.Case):
                       "control: node B does not keep its own value")
         nodes["A"].kill()
         nodes["A"].wait()
+        shutil.copytree(self.work / "A", self.work / "twin")  # for part 5
         nodes["A"] = self.start("A-again", f"--net_addr={a}", f"--net_port_80={web}", folder="A")
         self.assertTrue(self.wait_line("A-again.out", READY, 30), "node A did not start again")
         status, session = login(a, web, PASSWORD)
@@ -116,6 +118,17 @@ class Page(softnode.Case):
         messages = fetch(a, web, "/?page=messages", session)[1]
         self.assertTrue("page proof 42" in messages, "the message is not in the page's own message list")
         self.assertFalse("no login" in messages, "control: the message without a login is in the list")
+
+        # 5 a node with a call sign listens for the mesh on UDP 1990. A second node started by mistake
+        # with A's settings on A's address (here on another web port) is told so; without that line it
+        # would take A's UDP port over without a word. Control: no node of this proof got such a line.
+        self.start("twin", f"--net_addr={a}", f"--net_port_80={softnode.free_port()}")
+        self.assertTrue(self.wait_line("twin.out", READY, 30), "the twin of node A did not start")
+        self.assertTrue(
+            self.wait_line("twin.err", f"cannot open port 1990 (asked 1990) on {a}: Address already in use", 10),
+            "the twin of node A took A's UDP port without a word")
+        for name in ("A", "A-again", "B"):
+            self.assertFalse("cannot open port" in "".join(net_lines(self, name)), f"node {name} lost a port")
 
 
 @unittest.skipUnless(softnode.FULL, "full set only")
