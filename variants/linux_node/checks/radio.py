@@ -1,0 +1,202 @@
+"""Proofs of the radio connection on the built node. No radio is used in any of them.
+
+Always: the start settings of the radio part. With a bridge binary (SOFTNODE_BRIDGE, checks/softnode.py):
+the node against the real meshcom-loraham-bridge and its built-in fake radio.
+"""
+import itertools
+import re
+import signal
+import subprocess
+import time
+import unittest
+
+import softnode
+from page import fetch
+
+READY = "[BOOT];ready"  # the firmware's line when setup() is through
+LINKED = "XR configured: power"  # the bridge's line when a node's radio setting is accepted
+STOPS = itertools.count(1)  # numbers the stop lines of say()
+
+
+class Radio(softnode.Case):
+    def program(self, name, command, stdin=subprocess.DEVNULL):
+        """Start a program that is not a node; its output goes to self.work/<name>.out. It is asked to
+        end when the test ends (SIGTERM, after 5 s SIGKILL), so that it can take its sockets along."""
+        with open(self.work / f"{name}.out", "ab") as out:
+            process = subprocess.Popen([str(word) for word in command], stdin=stdin, stdout=out,
+                                       stderr=subprocess.STDOUT, cwd=self.work)
+        self.started.append(process)
+        self.addCleanup(self.end, process)
+        return process
+
+    def end(self, process):
+        if process.poll() is None:
+            process.terminate()
+            try:
+                process.wait(5)
+            except subprocess.TimeoutExpired:
+                process.kill()
+                process.wait()
+
+    def bridge(self, name, *options, ceiling=17, port=0):
+        """Start a bridge (fake radio unless `options` say otherwise); returns the TCP port it listens on."""
+        if not softnode.BRIDGE:
+            self.skipTest("no bridge binary: run tools/check full --bridge <binary>")
+        self.program(name, [softnode.BRIDGE, "--port", port, "--max-power", ceiling, *options])
+        line = self.seen(f"{name}.out", "listening on 127.0.0.1:", 5)
+        return int(re.search(r"127\.0\.0\.1:(\d+)", line).group(1))
+
+    def node(self, name, number, port, *more):
+        """Start node <name> on this run's <number>-th address with its radio at the bridge on `port`."""
+        return self.start(name, f"--net_addr={softnode.address(number)}", f"--radio=tcp:127.0.0.1:{port}", *more)
+
+    def say(self, node, name, *lines):
+        """Console lines to the node `name`; back when the node has run them all. Its echo is no sign
+        of that (the console echoes letter by letter and the node's other lines fall in between). So a
+        last line follows that MeshCom does not know, and MeshCom's answer to it is waited for."""
+        stop = f"--proof-stop-{next(STOPS):03d}"
+        node.stdin.write("".join(f"{line}\n" for line in (*lines, stop)).encode())
+        node.stdin.flush()
+        self.seen(f"{name}.out", f"...wrong command {stop}", 20)
+
+    def named(self, name, number, port, bridge, call):
+        """A node with call sign and position, linked to `bridge` again after the restart the firmware
+        makes by itself once it has them."""
+        node = self.node(name, number, port)
+        self.seen(f"{name}.out", READY, 30)
+        self.say(node, name, f"--setcall {call}", "--setlat 10.0", "--setlon 20.0")
+        self.seen(f"{name}.out", READY, 40, count=2)
+        self.seen(f"{bridge}.out", LINKED, 20, count=2)
+        self.say(node, name, "--loradebug on")
+        return node
+
+    def seen(self, file, text, seconds, count=1):
+        """The `count`-th line of self.work/<file> that holds `text`. When `seconds` pass without it the
+        test fails and says what it waited for."""
+        line = self.wait_line(file, text, seconds, count=count)
+        self.assertTrue(line, f"{file}: no line with {text!r} within {seconds} s (wanted {count} of them)")
+        return line
+
+    def count(self, file, text):
+        return (self.work / file).read_text(errors="replace").count(text)
+
+    # --- the start settings: no bridge needed ---
+
+    def test_radio_settings_that_cannot_work(self):
+        missing = self.work / "nobody.sock"
+        alone = self.start("alone", "--net_off=1", f"--radio=unix:{missing}")
+        self.seen("alone.out", READY, 30)
+        self.assertIsNone(alone.poll())
+        self.assertIn(f"[RADIO] air or bridge at unix:{missing}, no password", (self.work / "alone.out").read_text())
+        wrong = self.start("wrong", "--net_off=1", "--radio=udp:127.0.0.1:7000", stdin=subprocess.DEVNULL)
+        self.assertEqual(wrong.wait(timeout=20), 64)
+        self.assertIn("[RADIO] radio= must be unix:<path> or tcp:<ipv4>:<port>; not starting",
+                      (self.work / "wrong.err").read_text())
+        # Control: the refusal is about the form of the value, not about who answers there: a value of
+        # the right form with nobody listening does not end the node.
+        quiet = self.node("quiet", 1, softnode.free_port())
+        self.seen("quiet.out", READY, 30)
+        self.assertIsNone(quiet.poll())
+
+    # --- against the real bridge and its fake radio ---
+
+    def test_a_new_node_links_with_the_power_of_its_settings(self):
+        port = self.bridge("bridge")
+        self.node("new", 1, port)
+        linked = self.seen("bridge.out", LINKED, 30)
+        self.seen("new.out", f"[RADIO] air or bridge at tcp:127.0.0.1:{port}, no password", 5)
+        # Control: the power in that line is the node's own. A bridge that allows one dBm less refuses
+        # this node and names both values.
+        power = int(re.search(r"power (\d+) dBm", linked).group(1))
+        self.node("low", 2, self.bridge("strict", ceiling=power - 1))
+        self.seen("strict.out", f"XR CONFIGURE refused: power {power} dBm is above --max-power {power - 1} dBm", 30)
+        self.assertEqual(self.count("strict.out", LINKED), 0)
+
+    def test_position_and_text_go_out_and_the_radio_answer_comes_back(self):
+        port = self.bridge("bridge")
+        new = self.node("new", 1, port)
+        # Control first: without a call sign the firmware sends nothing.
+        self.seen("new.out", "[TX];refuse;unconfigured", 30)
+        self.assertEqual(self.count("new.out", "ext-TX RF-sent"), 0)
+        new.kill()
+        node = self.named("A", 2, self.bridge("bridgeA"), "bridgeA", "XX0AAA-1")  # linked twice: once per start
+        answers = self.count("A.out", "ext-TX RF-sent")  # the node's own first frames were answered too
+        self.say(node, "A", "--sendpos")
+        self.seen("A.out", "XX0AAA-1>*!1000.00N/02000.00E", 10)
+        self.seen("A.out", "ext-TX RF-sent", 15, count=answers + 1)
+        self.say(node, "A", "::hello from linux")
+        self.seen("A.out", "XX0AAA-1>*:hello from linux", 10)
+        self.seen("A.out", "ext-TX RF-sent", 15, count=answers + 2)
+
+    def test_a_node_without_bridge_runs_and_links_when_the_bridge_comes(self):
+        port = softnode.free_port()
+        node = self.node("early", 1, port)
+        self.seen("early.out", READY, 30)
+        self.assertIsNone(node.poll())
+        self.assertEqual(self.bridge("late", port=port), port)
+        self.seen("late.out", LINKED, 60)
+
+    def test_the_keepalive_holds_a_quiet_and_a_held_node(self):
+        # The bridge sends a PING every 15 s and waits 10 s for the answer. A node that gets no turn
+        # (SIGSTOP) answers late: 6 s is inside the answer time whenever the PING comes. The two other
+        # bridges send a PING every 5 s, so one falls into the first 5 s of a 16 s hold: with 20 s for
+        # the answer the link stays, with the bridge's own 10 s it is lost (the control).
+        cases = (("steady", (), 6, False),
+                 ("roomy", ("--ping-interval-ms", 5000, "--pong-timeout-ms", 20000), 16, False),
+                 ("strict", ("--ping-interval-ms", 5000, "--pong-timeout-ms", 10000), 16, True))
+        nodes = {name: self.node(f"{name}-node", number, self.bridge(name, *options))
+                 for number, (name, options, _, _) in enumerate(cases, 1)}
+        for name in nodes:
+            self.seen(f"{name}.out", LINKED, 30)
+        time.sleep(60)  # the measured thing: the links while nothing is sent
+        for node in nodes.values():
+            node.send_signal(signal.SIGSTOP)
+        held = 0
+        for seconds in (6, 16):  # the measured thing: nodes that get no turn
+            time.sleep(seconds - held)
+            held = seconds
+            for name, _, hold, _ in cases:
+                if hold == seconds:
+                    nodes[name].send_signal(signal.SIGCONT)
+        time.sleep(10)  # 26 s after the stop: past every answer time that began during a hold
+        for name, _, _, lost in cases:
+            if lost:
+                self.assertEqual(self.count(f"{name}.out", "XR client disconnected: pong-timeout"), 1, name)
+                self.seen(f"{name}.out", LINKED, 60, count=2)
+            else:
+                self.assertEqual(self.count(f"{name}.out", "XR client connected"), 1, name)
+                self.assertEqual(self.count(f"{name}.out", "XR client disconnected"), 0, name)
+
+    def test_password_file(self):
+        (self.work / "right").write_text("proof password\n")
+        (self.work / "other").write_text("another password\n")
+        port = self.bridge("bridge", "--password-file", self.work / "right")
+        self.node("right-node", 1, port, f"--radio_password_file={self.work / 'right'}")
+        self.seen("bridge.out", LINKED, 30)
+        # Control: the same bridge, a node with another password.
+        port = self.bridge("guarded", "--password-file", self.work / "right")
+        self.node("other-node", 2, port, f"--radio_password_file={self.work / 'other'}")
+        self.seen("guarded.out", "XR client disconnected: auth-failed", 30)
+        self.assertEqual(self.count("guarded.out", LINKED), 0)
+
+    def test_the_page_answers_while_the_radio_is_linked(self):
+        # The radio part sits in every connect() and send() of the program; the page's own must pass.
+        web = softnode.free_port()
+        self.node("new", 1, self.bridge("bridge"), f"--net_port_80={web}")
+        self.seen("bridge.out", LINKED, 30)
+        self.seen("new.out", READY, 30)
+        status, page, _ = fetch(softnode.address(1), web, "/")
+        self.assertEqual(status, 200)
+        self.assertTrue("<html" in page and page.rstrip().endswith("</html>"), "the page did not arrive whole")
+        self.assertEqual(self.count("bridge.out", "XR client disconnected"), 0)
+
+if __name__ == "__main__":
+    unittest.main()
+
+
+if __name__ == "__main__":
+    unittest.main()
+
+
+if __name__ == "__main__":
+    unittest.main()
