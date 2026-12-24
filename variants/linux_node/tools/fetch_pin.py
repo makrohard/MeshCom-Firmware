@@ -1,0 +1,39 @@
+#!/usr/bin/env python3
+"""fetch_pin.py ADDRESS COMMIT FOLDER: put the files of one commit of a git repository into FOLDER.
+
+COMMIT is the full commit id (40 hex digits): git checks what arrives against it, so the id is the
+proof that the files are the pinned ones. A FOLDER that already holds that commit is left alone, so
+only the first build needs the network. On failure: one line "setup failed: ..." with the address
+and the first line of git's reason, exit code 1, and no FOLDER that looks done.
+"""
+import re
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+
+def fetch(address, commit, folder):
+    """None when FOLDER holds the commit's files (fetched now or before), else the text of the failure."""
+    if not re.fullmatch(r"[0-9a-f]{40}", commit):
+        return f"'{commit}' is not a full commit id (40 hex digits)"
+    folder, done = Path(folder), Path(folder) / f".fetched-{commit}"
+    if done.exists():
+        return None
+    shutil.rmtree(folder, ignore_errors=True)
+    folder.mkdir(parents=True)
+    for words in (["init", "-q"], ["fetch", "-q", "--depth=1", address, commit], ["checkout", "-q", "FETCH_HEAD"]):
+        git = subprocess.run(["git", "-C", folder, *words], capture_output=True, text=True, check=False)
+        if git.returncode != 0:
+            reason = git.stderr.strip().splitlines() or ["git said nothing"]
+            return f"cannot get commit {commit} from {address}: {reason[0]}"
+    done.touch()
+    return None
+
+
+if __name__ == "__main__":
+    if len(sys.argv) != 4:
+        sys.exit(__doc__.split("\n")[0])
+    failure = fetch(*sys.argv[1:])
+    if failure:
+        sys.exit(f"setup failed: {failure}")

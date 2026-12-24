@@ -25,6 +25,7 @@ ROWS = {
     "build": (260, ("platformio.ini", "build.py")),
     "air and cable": (1350, ("air/",)),
     "runner": (300, ("tools/run_mesh.py",)),
+    "fetch helper": (40, ("tools/fetch_pin.py",)),
     "check tools": (None, ("tools/check", "tools/size.py")),
 }
 NODE_LAYER = (3500, ("core", "net", "store", "radio", "build"))
