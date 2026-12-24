@@ -204,6 +204,11 @@ uint64_t port_now_us(void) {
     return now_locked();
 }
 
+uint64_t port_peek_us(void) {
+    Lock lk(g_m);
+    return now_locked();
+}
+
 int64_t port_wall_us(void) {
     Lock lk(g_m);
     if (g_sim) return g_epoch_us + (int64_t)g_sim_now + g_wall_offset_us;

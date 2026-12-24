@@ -22,6 +22,14 @@ One node is one process with its own folder; a second node needs a second folder
 `--hang_s=<n>` (default 60, 0 = off; real clock only): a node whose running task has not let go for n
 seconds in a row writes `node: task <name> has not let go for <n> s` and ends with exit 70.
 
+The console is the node's standard input and output. A console line `@<ms> <text>` (a whole number, one
+blank) is held until the node's clock shows `<ms>` milliseconds; then the firmware reads `<text>` as if it
+was typed. Lines behind a held line wait too, and a line whose time is over is read at once. `<ms>` counts
+in the air's clock when the node has one (`--clock=sim:unix:`), else it is what `millis()` shows. Under a
+simulated clock such lines need a file as standard input (`< lines.txt`): from a pipe or a terminal the
+same input would not give the same run, and the node ends with exit 70 at the first such line. A node
+that restarts reads on where it stopped; the line it held at that moment is lost.
+
 ## The parts
 | Folder | What it is |
 |---|---|

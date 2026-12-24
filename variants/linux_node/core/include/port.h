@@ -34,6 +34,11 @@ void port_restart(void);                    /* ESP.restart(): start the same pro
  * it moves only when the node waits (and 1 us per reading). */
 uint64_t port_now_us(void);
 int port_clock_is_sim(void);
+/* The same time without the cost of a reading, for the port's own waiting (a held console line): a
+ * node that only waits leaves no trace in a simulated run. port_air_us() tells it in the air's clock
+ * when the node has one (--clock=sim:unix:), else it is the same number. */
+uint64_t port_peek_us(void);
+uint64_t port_air_us(void);
 /* Seconds since 1970 as the node sees them: the PC's time (real) or --epoch + node time (sim),
  * plus what the firmware set with settimeofday(). */
 int64_t port_wall_us(void);

@@ -2,6 +2,7 @@
 // terminal named by --serial1= / --serial2= (for example a GPS feed); without one they stay silent.
 #pragma once
 #include <stdint.h>
+#include <string>
 #include "Stream.h"
 
 #define SERIAL_8N1 0x800001c
@@ -37,6 +38,9 @@ class HardwareSerial : public Stream {
     int _nr;
     int _in = -1, _out = -1;
     int _peeked = -1;
+    std::string _held;          // console: a line that starts with "@", while collected and while held
+    uint64_t _held_ms = 0;      // console: the time the held line is read at
+    bool _line_start = true;    // console: the next byte of the input starts a line
 };
 
 extern HardwareSerial Serial;

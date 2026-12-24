@@ -52,13 +52,39 @@ void HardwareSerial::end(bool) {
 }
 
 // Takes one waiting byte into _peeked, never blocks.
+// The console only: a line "@<ms> <text>" is collected whole and held until the clock shows <ms>
+// (port_air_us()); then <text> and the line end are handed out as if typed. Lines behind it wait too.
 bool HardwareSerial::fill() {
     if (_peeked >= 0) return true;
     if (_in < 0) return false;
-    pollfd p{_in, POLLIN, 0};
-    uint8_t c;
-    if (poll(&p, 1, 0) <= 0 || !(p.revents & POLLIN) || ::read(_in, &c, 1) != 1) return false;
-    _peeked = c;
+    while (_held.empty() || _held.back() != '\n') {  // no whole line is held: the next byte of the input
+        pollfd p{_in, POLLIN, 0};
+        uint8_t c;
+        if (poll(&p, 1, 0) <= 0 || !(p.revents & POLLIN) || ::read(_in, &c, 1) != 1) return false;
+        if (_nr != 0 || (_held.empty() && !(_line_start && c == '@'))) {
+            _line_start = c == '\n';
+            _peeked = c;
+            return true;
+        }
+        _held += (char)c;
+        if (c != '\n') continue;
+        size_t blank = _held.find_first_not_of("0123456789", 1);
+        _held_ms = 0;  // "@" without "<digits><blank>" is the firmware's own line: handed out as it is
+        if (blank == 1 || _held[blank] != ' ') break;
+        // Under a simulated clock the same input must give the same run: a file is whole before the
+        // first read, a pipe or a terminal is written while the node runs.
+        struct stat st;
+        if (port_clock_is_sim() && !(fstat(_in, &st) == 0 && S_ISREG(st.st_mode))) {
+            fputs("node: a console line with a time needs a file as standard input under a simulated clock\n",
+                  stderr);
+            exit(70);
+        }
+        _held_ms = strtoull(_held.c_str() + 1, nullptr, 10);
+        _held.erase(0, blank + 1);
+    }
+    if (port_air_us() / 1000 < _held_ms) return false;
+    _peeked = (uint8_t)_held[0];
+    _held.erase(0, 1);
     return true;
 }
 

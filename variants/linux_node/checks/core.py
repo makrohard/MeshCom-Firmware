@@ -1,4 +1,5 @@
-"""Proofs of the core on the built node: every node needs its own folder, and a folder takes one node."""
+"""Proofs of the core on the built node: every node needs its own folder, a folder takes one node, and
+console lines with a time reach the firmware."""
 import subprocess
 import unittest
 
@@ -26,6 +27,32 @@ class Folder(softnode.Case):
         third = self.start("third", "--net_off=1", folder="node")
         self.assertTrue(self.wait_line("third.out", READY, 30))
         self.assertIsNone(third.poll())
+
+
+class ConsoleFromAFile(softnode.Case):
+    """Nodes on the simulated clock whose standard input is a file; --deepsleep, the firmware's own
+    command, ends such a node with 0."""
+
+    def said(self, name, lines):
+        """The console output of a node that got `lines` and ended by itself."""
+        (self.work / f"{name}.in").write_text(lines)
+        with open(self.work / f"{name}.in") as file:
+            node = self.start(name, "--clock=sim", "--net_off=1", stdin=file)
+            self.assertEqual(node.wait(timeout=120), 0, f"{name}: the node did not end by its --deepsleep line")
+        return (self.work / f"{name}.out").read_text(errors="replace")
+
+    def test_the_firmware_answers_a_timed_line_and_the_same_file_gives_the_same_run(self):
+        lines = "@3000 --info\n@4000 --deepsleep\n"
+        first = self.said("first", lines)
+        self.assertIn("Call: <", first, "no answer to --info")
+        # Each node starts in a new folder: the first start in a folder writes the settings and says so.
+        self.assertEqual(first, self.said("second", lines))
+
+    def test_a_restarted_node_reads_on_behind_the_line_that_restarted_it(self):
+        said = self.said("node", "--reboot\n@3000 --info\n@4000 --deepsleep\n")
+        self.assertEqual(said.count(READY), 2, "the node starts once, and once more by --reboot")
+        self.assertEqual(said.count("Call: <"), 1)
+        self.assertGreater(said.index("Call: <"), said.rindex(READY), "the answer comes from the second start")
 
 
 if __name__ == "__main__":

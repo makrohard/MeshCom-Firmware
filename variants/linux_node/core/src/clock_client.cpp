@@ -67,6 +67,8 @@ extern "C" void port_clock_client_start(const char *unix_path) {
     port_clock_set_grant(ask, nullptr);
 }
 
+extern "C" uint64_t port_air_us(void) { return g_base_us + port_peek_us(); }
+
 extern "C" void port_clock_before_wait(void (*fn)(void *), void *ctx) {
     g_before_wait = fn;
     g_before_wait_ctx = ctx;

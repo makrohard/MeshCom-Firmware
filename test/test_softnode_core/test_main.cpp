@@ -1,4 +1,5 @@
-// Unit checks of the node's start: settings, seed, simulated clock, hang guard (variants/linux_node/core).
+// Unit checks of the node's start: settings, seed, simulated clock, hang guard, console lines at a given
+// time (variants/linux_node/core).
 // One process is one node, so this file is one start: folder with a node.conf, arguments, seed 1.
 // A check that needs a node of its own starts this program again with --scene=<name> (see scene()).
 #include <unity.h>
@@ -6,13 +7,20 @@
 #include <chrono>
 #include <cstdio>
 #include <cstring>
+#include <fcntl.h>
 #include <filesystem>
 #include <fstream>
 #include <iterator>
+#include <poll.h>
+#include <sstream>
 #include <string>
+#include <sys/socket.h>
+#include <sys/time.h>
+#include <sys/un.h>
 #include <vector>
 
 #include "../../variants/linux_node/checks/unit_child.h"
+#include "Arduino.h"
 #include "esp_task_wdt.h"
 #include "port.h"
 
@@ -71,12 +79,57 @@ static void taker_of_turns(void *) {
     _exit(0);
 }
 
+static std::string typed() {  // what the console gives now
+    std::string text;
+    for (int c; (c = Serial.read()) >= 0;) text += (char)c;
+    return text;
+}
+
+// The node of a console check writes what its console gave into <folder>/got.
+// With --at=<ms>,<ms>,.. (simulated clock, so the sleeps are exact): "<ms>=<text>;" for each of these node
+// times, then the microseconds the scene took: its sleeps and the 1 us of the reading that asks, so a
+// console that waits for a line's time has cost no simulated time. Without --at: "<ms>=<line>;" once,
+// the first whole line and the node time of its first byte; with --tell=<fd> it first looks once, must
+// find nothing, and writes one byte to <fd>.
+static int console_scene() {
+    Serial.begin(115200);
+    std::ofstream got(std::filesystem::path(port_dir()) / "got");
+    std::string at = port_conf("at", "");
+    if (!at.empty()) {
+        std::stringstream times(at);
+        uint64_t start_us = port_now_us(), now_ms = 0;
+        for (std::string ms; std::getline(times, ms, ',');) {
+            port_sleep_us((std::stoull(ms) - now_ms) * 1000);
+            now_ms = std::stoull(ms);
+            got << ms << "=" << typed() << ";";
+        }
+        got << port_now_us() - start_us;
+        return 0;
+    }
+    std::string line = typed();
+    int tell = (int)port_conf_int("tell", -1);
+    if (tell >= 0 && (!line.empty() || write(tell, "", 1) != 1)) return 1;
+    while (line.empty()) {
+        port_sleep_us(1000);
+        line = typed();
+    }
+    uint64_t first_ms = port_now_us() / 1000;
+    while (line.back() != '\n') {
+        port_sleep_us(1000);
+        line += typed();
+    }
+    got << first_ms << "=" << line << ";";
+    return 0;
+}
+
 // The node of a check: spin = one task never waits; turns = two tasks only hand the baton to each other;
 // sleep = every task sleeps. It ends with 0 after --for_s real seconds, unless the guard ends it before.
+// console = console_scene().
 static int scene(int argc, char **argv) {
     port_init(argc, argv);
     port_sched_start("main");
     std::string name = port_conf("scene", "");
+    if (name == "console") _exit(console_scene());
     if (name == "spin") port_task_create(spinner, nullptr, "spinner", 2);
     if (name == "turns") {
         port_task_create(taker_of_turns, nullptr, "other", 1);
@@ -86,24 +139,36 @@ static int scene(int argc, char **argv) {
     _exit(0);
 }
 
-// Starts a node with a scene and waits for its end. Returns its exit code; its stderr is <folder>/err.
-static int node(const char *folder, std::vector<std::string> args) {
+// Starts a node with a scene; its stderr is <folder>/err, and `in` (when given) its standard input.
+static pid_t node_start(const char *folder, std::vector<std::string> args, int in = -1) {
     std::filesystem::path dir = g_dir / folder;
     std::filesystem::create_directories(dir);
     args.insert(args.begin(), {"test", "--dir=" + dir.string(), "--seed=1"});
-    return unit_child::run([&] {
+    pid_t child = unit_child::start([&] {
         std::vector<char *> argv;
         for (std::string &arg : args) argv.push_back(arg.data());
         argv.push_back(nullptr);
-        if (freopen((dir / "err").c_str(), "w", stderr)) execv("/proc/self/exe", argv.data());
+        if ((in < 0 || dup2(in, STDIN_FILENO) == STDIN_FILENO) && freopen((dir / "err").c_str(), "w", stderr))
+            execv("/proc/self/exe", argv.data());
         return 98;
     });
+    if (in >= 0) close(in);
+    return child;
+}
+
+// The same, and waits for the node's end. Returns its exit code.
+static int node(const char *folder, std::vector<std::string> args, int in = -1) {
+    return unit_child::finish(node_start(folder, args, in));
+}
+
+static std::string file_of(const char *folder, const char *name) {
+    std::ifstream file(g_dir / folder / name);
+    return std::string((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
 }
 
 static void test_a_task_that_never_waits_ends_the_node_with_70_and_its_name() {
     TEST_ASSERT_EQUAL(70, node("hang1", {"--scene=spin", "--for_s=20", "--hang_s=1"}));
-    std::ifstream err(g_dir / "hang1" / "err");
-    std::string said((std::istreambuf_iterator<char>(err)), std::istreambuf_iterator<char>());
+    std::string said = file_of("hang1", "err");
     TEST_ASSERT_NOT_NULL_MESSAGE(strstr(said.c_str(), "task spinner has not let go for 1 s"), said.c_str());
 }
 
@@ -125,6 +190,113 @@ static void test_a_simulated_clock_has_no_guard() {
 
 static void test_tasks_that_only_take_turns_are_alive() {
     TEST_ASSERT_EQUAL(0, node("hang6", {"--scene=turns", "--for_s=5", "--hang_s=2"}));
+}
+
+// ---- console lines at a given time: every check is a node of its own, its standard input made here ----
+static int file_with(const char *folder, const char *text) {  // an open file that holds `text`
+    std::filesystem::create_directories(g_dir / folder);
+    std::ofstream(g_dir / folder / "in") << text;
+    return open((g_dir / folder / "in").c_str(), O_RDONLY);
+}
+
+// The read end of a pipe that holds `text`. `more` gets the end to write on; without it nothing more comes.
+static int pipe_with(const char *text, int *more = nullptr) {
+    int ends[2];
+    if (pipe(ends) != 0 || write(ends[1], text, strlen(text)) != (ssize_t)strlen(text)) return -1;
+    if (more) *more = ends[1];
+    else close(ends[1]);
+    return ends[0];
+}
+
+static void test_a_timed_console_line_is_held_to_its_time_and_then_read_whole() {
+    TEST_ASSERT_EQUAL(0, node("con1", {"--scene=console", "--clock=sim", "--at=0,4,5"},
+                              file_with("con1", "@5 abc\n")));
+    TEST_ASSERT_EQUAL_STRING("0=;4=;5=abc\n;5001", file_of("con1", "got").c_str());
+}
+
+// b and d are read with their time over; c has no time and waits behind the held lines.
+static void test_console_lines_keep_their_order_and_a_line_whose_time_is_over_is_read_at_once() {
+    TEST_ASSERT_EQUAL(0, node("con2", {"--scene=console", "--clock=sim", "--at=0,4,5"},
+                              file_with("con2", "@5 a\n@5 b\nc\n@3 d\n")));
+    TEST_ASSERT_EQUAL_STRING("0=;4=;5=a\nb\nc\nd\n;5001", file_of("con2", "got").c_str());
+}
+
+static void test_a_simulated_clock_takes_a_timed_line_only_from_a_file() {
+    TEST_ASSERT_EQUAL(70, node("con3", {"--scene=console", "--clock=sim", "--at=0,5"}, pipe_with("@5 x\n")));
+    std::string said = file_of("con3", "err");
+    TEST_ASSERT_NOT_NULL_MESSAGE(
+        strstr(said.c_str(), "a console line with a time needs a file as standard input under a simulated clock"),
+        said.c_str());
+}
+
+// What a real-clock node wrote into got: its first line, and the node time of the line's first byte.
+static void assert_line_not_before(const char *folder, const char *line, unsigned long ms) {
+    std::string got = file_of(folder, "got");
+    TEST_ASSERT_EQUAL_STRING((std::string("=") + line + ";").c_str(),
+                             got.c_str() + got.find_first_not_of("0123456789"));
+    TEST_ASSERT_GREATER_OR_EQUAL_UINT64(ms, strtoull(got.c_str(), nullptr, 10));
+}
+
+static void test_the_real_clock_takes_a_timed_line_from_a_pipe() {
+    TEST_ASSERT_EQUAL(0, node("con3r", {"--scene=console"}, pipe_with("@300 x\n")));
+    assert_line_not_before("con3r", "x\n", 300);
+}
+
+static void test_a_line_without_a_time_is_read_from_a_pipe_under_a_simulated_clock() {
+    TEST_ASSERT_EQUAL(0, node("con3p", {"--scene=console", "--clock=sim", "--at=0"}, pipe_with("plain\n")));
+    TEST_ASSERT_EQUAL_STRING("0=plain\n;1", file_of("con3p", "got").c_str());
+}
+
+// The check is the air: the node's time 0 is air time 1 s, and every WAIT is granted as asked.
+static void test_with_an_air_the_time_of_a_console_line_counts_in_the_airs_clock() {
+    sockaddr_un addr{};
+    addr.sun_family = AF_UNIX;
+    strncpy(addr.sun_path, (g_dir / "air").c_str(), sizeof addr.sun_path - 1);
+    int door = socket(AF_UNIX, SOCK_STREAM, 0);
+    TEST_ASSERT_EQUAL(0, bind(door, (sockaddr *)&addr, sizeof addr));
+    TEST_ASSERT_EQUAL(0, listen(door, 1));
+    pid_t child = node_start("con4", {"--scene=console", "--clock=sim:unix:" + (g_dir / "air").string(), "--at=0,4,5"},
+                             file_with("con4", "@1005 x\n"));
+    pollfd waiting{door, POLLIN, 0};
+    int air = poll(&waiting, 1, 20000) == 1 ? accept(door, nullptr, nullptr) : -1;
+    close(door);
+    TEST_ASSERT_GREATER_OR_EQUAL(0, air);
+    timeval limit{20, 0};  // a node that says nothing for 20 s ends the check
+    setsockopt(air, SOL_SOCKET, SO_RCVTIMEO, &limit, sizeof limit);
+    FILE *from_node = fdopen(air, "r");
+    dprintf(air, "GO 1000000\n");
+    char line[64];
+    for (unsigned long long until; fgets(line, sizeof line, from_node) && sscanf(line, "WAIT %llu", &until) == 1;)
+        dprintf(air, "GO %llu\n", until);
+    fclose(from_node);
+    TEST_ASSERT_EQUAL(0, unit_child::finish(child));
+    TEST_ASSERT_EQUAL_STRING("0=;4=;5=x\n;5001", file_of("con4", "got").c_str());
+}
+
+// The third line has its "@<ms> " in the middle: only a line's start counts.
+static void test_an_at_sign_without_digits_and_a_blank_or_inside_a_line_is_no_time() {
+    TEST_ASSERT_EQUAL(0, node("con5", {"--scene=console", "--clock=sim", "--at=0"},
+                              file_with("con5", "@home\n@12x\nat@5 x\n")));
+    TEST_ASSERT_EQUAL_STRING("0=@home\n@12x\nat@5 x\n;1", file_of("con5", "got").c_str());
+}
+
+// The node says through a pipe of its own that it looked and found nothing; only then the line's rest is written.
+static void test_a_timed_line_that_comes_in_pieces_is_collected() {
+    int more = -1, told[2];
+    TEST_ASSERT_EQUAL(0, pipe(told));
+    pid_t child = node_start("con6", {"--scene=console", "--tell=" + std::to_string(told[1])},
+                             pipe_with("@300 ab", &more));
+    close(told[1]);
+    pollfd waiting{told[0], POLLIN, 0};
+    char byte;
+    ssize_t looked = poll(&waiting, 1, 20000) == 1 ? read(told[0], &byte, 1) : -1;
+    close(told[0]);
+    ssize_t written = write(more, "c\n", 2);
+    close(more);
+    TEST_ASSERT_EQUAL_MESSAGE(1, looked, "the node did not say that it found nothing at its first look");
+    TEST_ASSERT_EQUAL(2, written);
+    TEST_ASSERT_EQUAL(0, unit_child::finish(child));
+    assert_line_not_before("con6", "abc\n", 300);
 }
 
 int main(int argc, char **args) {
@@ -155,6 +327,14 @@ int main(int argc, char **args) {
     RUN_TEST(test_hang_s_0_is_no_guard);
     RUN_TEST(test_a_simulated_clock_has_no_guard);
     RUN_TEST(test_tasks_that_only_take_turns_are_alive);
+    RUN_TEST(test_a_timed_console_line_is_held_to_its_time_and_then_read_whole);
+    RUN_TEST(test_console_lines_keep_their_order_and_a_line_whose_time_is_over_is_read_at_once);
+    RUN_TEST(test_a_simulated_clock_takes_a_timed_line_only_from_a_file);
+    RUN_TEST(test_the_real_clock_takes_a_timed_line_from_a_pipe);
+    RUN_TEST(test_a_line_without_a_time_is_read_from_a_pipe_under_a_simulated_clock);
+    RUN_TEST(test_with_an_air_the_time_of_a_console_line_counts_in_the_airs_clock);
+    RUN_TEST(test_an_at_sign_without_digits_and_a_blank_or_inside_a_line_is_no_time);
+    RUN_TEST(test_a_timed_line_that_comes_in_pieces_is_collected);
     int failed = UNITY_END();
     std::filesystem::remove_all(dir);
     return failed;
