@@ -15,7 +15,7 @@ import unittest
 import unittest.mock
 from pathlib import Path
 
-from page import READY, fetch, net_lines, say
+from page import READY, fetch, net_lines
 
 import softnode
 
@@ -75,7 +75,7 @@ class Net(softnode.Case):
         # A web server of the PC that listens on all addresses also answers on a node's: asked before a node runs.
         port_80_is_the_pcs = fetch(a, 80, "/")[0] != 0
         for name, address, call in (("A", a, "XX1AAA-1"), ("B", b, "XX1BBB-2")):
-            say(self, self.node(name, address, web), name, f"--setcall {call}")
+            self.say(self.node(name, address, web), name, f"--setcall {call}")
         self.assertTrue("XX1AAA-1 - Meshcom" in fetch(a, web, "/")[1], "node A does not show its own page")
         self.assertTrue("XX1BBB-2 - Meshcom" in fetch(b, web, "/")[1], "node B does not show its own page")
         # Controls: the firmware's own port 80 and an address of no node stay silent.
@@ -136,7 +136,7 @@ class Net(softnode.Case):
         listener.settimeout(10)
 
         on = self.node("on", a, web, "--clock=sim", "--net_off=0", folder="node")
-        say(self, on, "on", "--setcall XX1AAA-1", f"--extudpip {target}", "--extudp on", "--setssid linux",
+        self.say(on, "on", "--setcall XX1AAA-1", f"--extudpip {target}", "--extudp on", "--setssid linux",
             "--setpwd linux", "--webserver on")
         # MeshCom restarts the node by itself after the WiFi settings.
         self.assertTrue(self.wait_line("on.out", READY, 60, count=2), "the node did not restart itself")
@@ -144,7 +144,7 @@ class Net(softnode.Case):
         self.assertEqual(net_lines(self, "on"), ["[NET ]...network on"] * 2)  # one per start
         self.assertIn(f"tcp {a}:{web}", internet_sockets(on.pid))
         self.assertIn(f"udp {a}:{EXTERNAL_UDP}", internet_sockets(on.pid))
-        say(self, on, "on", "::replay proof 1")
+        self.say(on, "on", "::replay proof 1")
         self.assertIn(b"replay proof 1", listener.recvfrom(2000)[0], "control: the listener got something else")
         on.kill()
         on.wait()
@@ -155,7 +155,7 @@ class Net(softnode.Case):
         self.assertEqual(internet_sockets(off.pid), [])
         # say() returns when the node has taken the message, and what a node sends on this PC is in the
         # listener's queue at once: nothing is waited for.
-        say(self, off, "off", "::replay proof 2")
+        self.say(off, "off", "::replay proof 2")
         listener.setblocking(False)
         with self.assertRaises(BlockingIOError, msg="a replay node sent to the listener"):
             listener.recvfrom(2000)
@@ -201,10 +201,10 @@ class Net(softnode.Case):
                 with unittest.mock.patch.dict(os.environ, environment):
                     node = self.node(name, softnode.address(1), softnode.free_port())
                 # MeshCom restarts the node by itself after the WiFi settings; then it asks.
-                say(self, node, name, "--setcall XX1AAA-1", "--setssid linux", "--setpwd linux", "--webserver on")
+                self.say(node, name, "--setcall XX1AAA-1", "--setssid linux", "--setpwd linux", "--webserver on")
                 server.recvfrom(512)
                 asked = time.monotonic()
-                say(self, node, name, seconds=60)
+                self.say(node, name, seconds=60)
                 waited[name] = time.monotonic() - asked
                 node.kill()
                 node.wait()
@@ -223,12 +223,12 @@ class Net(softnode.Case):
         self.addCleanup(browser.close)
         browser.request("GET", MAIN_PAGE)
         asked = time.monotonic()
-        say(self, node, "A")
+        self.say(node, "A")
         self.assertLess(time.monotonic() - asked, 1, "the node waited for a browser that reads nothing")
         # Control: a node that does stand still (stopped by a signal) gives no answer in that second.
         node.send_signal(signal.SIGSTOP)
         with self.assertRaises(AssertionError, msg="control: a stopped node answered its console"):
-            say(self, node, "A", seconds=1)
+            self.say(node, "A", seconds=1)
         node.send_signal(signal.SIGCONT)
         # The page shows the time, so two reads differ in digits, not in size.
         self.assertEqual(len(browser.getresponse().read().decode(errors="replace")), len(whole))

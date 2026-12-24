@@ -6,7 +6,6 @@ the PC; only two name lookups do (MeshCom's server and its time server).
 import hashlib
 import hmac
 import http.client
-import itertools
 import shutil
 import unittest
 
@@ -14,7 +13,6 @@ import softnode
 
 READY = "[BOOT];ready"  # the firmware's line when setup() is through; the page answers from then on
 PASSWORD = "proof-pw"
-STOPS = itertools.count(1)  # numbers the last line of every say()
 
 
 def fetch(address, port, path, cookie=""):
@@ -40,19 +38,6 @@ def login(address, port, password):
     return status, cookie
 
 
-def say(case, node, name, *lines, seconds=20):
-    """Console lines to the node `name` of a test; returns when the node has run them all, fails after
-    `seconds`.
-    MeshCom reads its console letter by letter and runs line after line. Its echo is no sign that a line
-    has run: the node's other output falls between the letters. So a last line follows that MeshCom does
-    not know, and its answer to that one, a whole line of its own, is waited for."""
-    stop = f"--proof-stop-{next(STOPS):03d}"
-    node.stdin.write("".join(f"{line}\n" for line in (*lines, stop)).encode())
-    node.stdin.flush()
-    case.assertTrue(case.wait_line(f"{name}.out", f"...wrong command {stop}", seconds),
-                    f"node {name} did not run its console lines: {lines}")
-
-
 def net_lines(case, name):
     """Every line the net part itself wrote for the node `name` of a test."""
     return [line for line in (case.work / f"{name}.err").read_text().splitlines() if line.startswith("[NET ]")]
@@ -70,7 +55,7 @@ class Page(softnode.Case):
         # server switched on.
         for name, node in nodes.items():
             self.assertTrue(self.wait_line(f"{name}.out", READY, 30), f"node {name} did not start")
-            say(self, node, name, f"--setcall {calls[name]}", "--setssid linux", "--setpwd linux", "--webserver on")
+            self.say(node, name, f"--setcall {calls[name]}", "--setssid linux", "--setpwd linux", "--webserver on")
         # MeshCom restarts the node by itself 15 s after the WiFi settings.
         for name in nodes:
             self.assertTrue(self.wait_line(f"{name}.out", READY, 40, count=2),
@@ -86,7 +71,7 @@ class Page(softnode.Case):
         self.assertEqual(fetch(softnode.address(3), web, "/")[0], 0, "control: a third address answers")
 
         # 2 login
-        say(self, nodes["A"], "A", f"--webpwd {PASSWORD}")
+        self.say(nodes["A"], "A", f"--webpwd {PASSWORD}")
         self.assertEqual(fetch(a, web, "/getparam/?setcall")[0], 401, "control: a value without a login")
         self.assertEqual(login(a, web, "wrong-pw")[0], 403, "control: a wrong password")
         status, session = login(a, web, PASSWORD)
@@ -140,7 +125,7 @@ class TenNodes(softnode.Case):
                  for name, (address, _) in places.items()}
         for name, (_, call) in places.items():
             self.assertTrue(self.wait_line(f"{name}.out", READY, 60), f"node {name} did not start")
-            say(self, nodes[name], name, f"--setcall {call}")
+            self.say(nodes[name], name, f"--setcall {call}")
         for name, (address, call) in places.items():
             self.assertTrue(f"{call} - Meshcom" in fetch(address, web, "/")[1],
                             f"node {name} does not show its own page")

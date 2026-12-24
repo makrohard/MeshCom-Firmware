@@ -10,7 +10,7 @@ import time
 import unittest
 
 from net import NAME_SERVER, in_own_namespace
-from page import PASSWORD, READY, fetch, login, say
+from page import PASSWORD, READY, fetch, login
 
 import softnode
 
@@ -117,9 +117,9 @@ class Gateway(softnode.Case):
                  "B": self.start("B", f"--net_addr={b}", f"--net_port_80={web}")}
         for name, call in (("A", "XX1AAA-1"), ("B", "XX1BBB-2")):
             self.assertTrue(self.wait_line(f"{name}.out", READY, 30), f"node {name} did not start")
-            say(self, nodes[name], name, f"--setcall {call}", "--gateway on", f"--webpwd {PASSWORD}",
+            self.say(nodes[name], name, f"--setcall {call}", "--gateway on", f"--webpwd {PASSWORD}",
                 "--setssid linux", "--setpwd linux", "--webserver on")
-        say(self, nodes["A"], "A", f"--aprsis server {s}", "--aprsis pass 12345", "--aprswxcall XX1AAA-13",
+        self.say(nodes["A"], "A", f"--aprsis server {s}", "--aprsis pass 12345", "--aprswxcall XX1AAA-13",
             "--aprswx on", "--setlat 48.2", "--setlon 16.3", f"--extudpip {s}", "--extudp on")
         for name in nodes:  # MeshCom restarts the node by itself after the WiFi settings
             self.assertTrue(self.wait_line(f"{name}.out", READY, 60, count=2), f"node {name} did not restart")
@@ -146,11 +146,11 @@ class Gateway(softnode.Case):
         # G3: B shows a message of A that the server passed on. B has no radio, so the server is the only
         # way. Control: a message the server got and kept is not on the same page.
         servers.relay = False
-        say(self, nodes["A"], "A", "::gateway proof kept")
+        self.say(nodes["A"], "A", "::gateway proof kept")
         until(self, lambda: at_server(b"DATA", b"XX1AAA-1>*:gateway proof kept"), 20,
               "A's first message did not reach the server")
         servers.relay = True
-        say(self, nodes["A"], "A", "::gateway proof passed on")
+        self.say(nodes["A"], "A", "::gateway proof passed on")
         session = login(b, web, PASSWORD)[1]
         page = [""]
 
@@ -167,7 +167,7 @@ class Gateway(softnode.Case):
         beside.bind((s, 1799))
         until(self, lambda: beside.sendto(TELE, (a, 1799)) and self.wait_line("A.out", "[EXT] tele accepted", 1),
               30, "A did not take the weather values")
-        say(self, nodes["A"], "A", "--sendaprswx")
+        self.say(nodes["A"], "A", "--sendaprswx")
         until(self, lambda: b"user XX1AAA-13 pass 12345" in servers.aprs and b"XX1AAA-13>APRS" in servers.aprs, 30,
               "the APRS-IS stand-in did not get A's login and report")
         self.assertNotIn(b"user ", servers.radio, "the APRS-IS login went to the radio's listener")

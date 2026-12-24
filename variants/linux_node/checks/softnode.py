@@ -18,6 +18,7 @@ A proof file uses it like this:
 
 Every program a test starts is ended when the test ends, whatever happened in it.
 """
+import itertools
 import os
 import shutil
 import socket
@@ -31,6 +32,7 @@ NODE = os.environ.get("SOFTNODE_NODE", "")
 AIR = os.environ.get("SOFTNODE_AIR", "")
 BRIDGE = os.environ.get("SOFTNODE_BRIDGE", "")
 FULL = os.environ.get("SOFTNODE_SET") == "full"
+STOPS = itertools.count(1)  # numbers the last line of every say()
 
 
 def address(n):
@@ -82,6 +84,27 @@ class Case(unittest.TestCase):
             if time.monotonic() > end:
                 return None
             time.sleep(0.1)
+
+    def seen(self, file, text, seconds, count=1):
+        """wait_line() that fails the test, with what it waited for, when `seconds` pass without the line."""
+        line = self.wait_line(file, text, seconds, count=count)
+        self.assertTrue(line, f"{file}: no line with {text!r} within {seconds} s (wanted {count} of them)")
+        return line
+
+    def count(self, file, text):
+        """How often self.work/<file> holds `text` right now."""
+        return (self.work / file).read_text(errors="replace").count(text)
+
+    def say(self, node, name, *lines, seconds=20):
+        """Console lines to the started node `name`; back when the node has run them all, fails after
+        `seconds`. MeshCom reads its console letter by letter and runs line after line. Its echo is no
+        sign that a line has run: the node's other output falls between the letters. So a last line
+        follows that MeshCom does not know, and its answer to that one, a whole line of its own, is
+        waited for."""
+        stop = f"--proof-stop-{next(STOPS):03d}"
+        node.stdin.write("".join(f"{line}\n" for line in (*lines, stop)).encode())
+        node.stdin.flush()
+        self.seen(f"{name}.out", f"...wrong command {stop}", seconds)
 
     def end_all(self):
         for process in self.started:
