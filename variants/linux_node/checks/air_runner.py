@@ -71,7 +71,7 @@ class Runner(Mesh):
                 self.assertIn(f"cannot make the socket {folder}/A.radio: {why}", done.stderr)
 
     def test_a_wrong_line_fails_the_run_and_names_file_and_line(self):
-        wrong = (  # the good line, the wrong one, who refuses it, with which words
+        wrong = (  # the good line, what stands there instead (its last line is the wrong one), who refuses it, how
             ("expect 2 air.log UP A", "expekt 2 air.log UP A", "air", "unknown word 'expekt'"),
             ("link A B rssi=-90 snr=8", "lnk A B rssi=-90 snr=8", "air", "unknown word 'lnk'"),
             ("link A B rssi=-90 snr=8", "link A C rssi=-90 snr=8", "air", "link names the unknown node C"),
@@ -79,15 +79,23 @@ class Runner(Mesh):
             ("until 300000", "until soon", "runner", "not understood"),
             ("input A --setinfo on", "input A @soon --setinfo on", "runner", "not understood"),
             ("input A --setinfo on", "input A @60000", "runner", "not understood"),
+            ("until 300000", "until 300000\nuntil 5", "runner", "a second 'until' line"),
+            ("args A --seed={seed}01", "args A --seed={seed}01\nrun true", "runner", "a second 'run' line"),
         )
         for good, bad, who, words in wrong:
             with self.subTest(bad):
-                code, said = self.run_mesh(changed(good + "\n", bad + "\n"))
-                number = line_of(REAL2, good)
-                place = f"test.mesh: line {number}: " if who == "air" else f"test.mesh:{number}: "
+                text = changed(good + "\n", bad + "\n")
+                code, said = self.run_mesh(text)
                 self.assertEqual(code, 1 if who == "air" else 2, said)
-                self.assertIn(place, said)
+                self.assertIn(f"test.mesh: line {line_of(text, bad.split(chr(10))[-1])}: ", said)
                 self.assertIn(words, said)
+
+    def test_an_input_line_with_a_time_reaches_the_nodes_input_with_one_blank(self):
+        text = changed("input A --setinfo on\n", "input A --setinfo on\ninput A @1000\t  --setinfo on\n")
+        code, said = self.run_mesh(changed("until 300000", "until 20000", text))
+        self.assertNotEqual(code, 2, said)
+        self.assertNotIn("not understood", said)
+        self.assertIn("\n@1000 --setinfo on\n", (self.work / "mesh/run/A.in").read_text(encoding="utf-8"))
 
     def test_a_removed_link_fails_the_expect_lines(self):
         code, said = self.run_mesh(changed("link A B rssi=-90 snr=8\n", ""))
@@ -118,6 +126,13 @@ class Runner(Mesh):
                 for run in ("first", "run")]
         self.assertTrue(sent[0] and sent[1], "both runs must have sent frames")
         self.assertNotEqual(sent[0], sent[1], "the frames and their times must differ, not only a printed seed")
+
+    def test_a_difference_in_a_nodes_output_alone_fails_the_replay(self):
+        # The wrapper prints its process id on the node's standard output: air.log stays the same.
+        node = self.wrapper("echo $$", '"$@"')
+        code, said = self.run_mesh(changed("until 300000", "until 20000"), "--replay", node=node)
+        self.assertEqual(code, 1, said)
+        self.assertIn("FAIL replay: the two runs differ at A.out line 1", said)
 
 
 if __name__ == "__main__":

@@ -72,6 +72,8 @@ def read_test(path):
             try:
                 words = shlex.split(raw)
                 key, rest = words[0], words[1:]
+                if key in ("until", "run") and test[key] is not None:
+                    raise BadFile(f"{path}: line {number}: a second '{key}' line")
                 if key == "until" and len(rest) == 1:
                     test["until"] = int(rest[0])
                 elif key == "run" and rest:
@@ -79,9 +81,11 @@ def read_test(path):
                 elif key == "args" and len(rest) >= 2:
                     test["args"].setdefault(rest[0], []).extend(rest[1:])
                 elif key == "input" and len(rest) >= 2:
-                    if rest[1].startswith("@") and not (TIMED.fullmatch(rest[1]) and len(rest) >= 3):
-                        raise ValueError  # a time is @ and a whole number, and a text follows it
                     line = raw.split(None, 2)[2].rstrip("\n")  # as written, quotes and all
+                    if rest[1].startswith("@"):  # a time is @ and a whole number, and a text follows it
+                        if not (TIMED.fullmatch(rest[1]) and len(rest) >= 3):
+                            raise ValueError
+                        line = rest[1] + " " + line.split(None, 1)[1]  # the node wants one blank after the time
                     test["input"].setdefault(rest[0], []).append(line)
                 elif key == "expect" and len(rest) >= 3:
                     at_least = rest[0].endswith("+")
@@ -89,7 +93,7 @@ def read_test(path):
                 else:
                     raise ValueError
             except ValueError:
-                raise BadFile(f"{path}:{number}: not understood: {raw.strip()}") from None
+                raise BadFile(f"{path}: line {number}: not understood: {raw.strip()}") from None
     for key in ("until", "run"):
         if test[key] is None:
             raise BadFile(f"{path}: no '{key}' line")
