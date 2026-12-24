@@ -49,8 +49,6 @@ void port_wall_set_us(int64_t wall_us);
  * --clock=sim:unix:<path> installs the WAIT/GO client of clock_client.cpp. */
 typedef uint64_t (*port_grant_fn)(uint64_t now_us, uint64_t want_us, void *ctx);
 void port_clock_set_grant(port_grant_fn fn, void *ctx);
-/* Called before each WAIT goes to the air: the radio part makes sure the air has every byte it sent. */
-void port_clock_before_wait(void (*fn)(void *), void *ctx);
 void port_clock_radio_wrote(void);         /* the radio part calls it after each write to the radio socket */
 
 /* ---- the one seed ---------------------------------------------------------------------------- */

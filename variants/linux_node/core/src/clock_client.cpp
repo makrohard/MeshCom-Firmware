@@ -18,8 +18,6 @@ namespace {
 FILE *g_in = nullptr, *g_out = nullptr;
 uint64_t g_base_us = 0;   // air time when this node started
 uint64_t g_start_us = 0;  // node time at that moment: --clock_start_ms
-void (*g_before_wait)(void *) = nullptr;
-void *g_before_wait_ctx = nullptr;
 
 [[noreturn]] void lost(const char *why) {
     fprintf(stderr, "node: clock: %s\n", why);
@@ -47,7 +45,6 @@ uint64_t wait_until(uint64_t node_us) {
 }
 
 uint64_t ask(uint64_t now_us, uint64_t want_us, void *) {
-    if (g_before_wait) g_before_wait(g_before_wait_ctx);
     if (g_radio_wrote) {
         g_radio_wrote = false;
         wait_until(now_us);
@@ -72,10 +69,5 @@ extern "C" void port_clock_client_start(const char *unix_path) {
 }
 
 extern "C" uint64_t port_air_us(void) { return air_time(port_peek_us()); }
-
-extern "C" void port_clock_before_wait(void (*fn)(void *), void *ctx) {
-    g_before_wait = fn;
-    g_before_wait_ctx = ctx;
-}
 
 extern "C" void port_clock_radio_wrote(void) { g_radio_wrote = true; }
