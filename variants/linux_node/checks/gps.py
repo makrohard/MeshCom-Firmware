@@ -1,0 +1,123 @@
+#!/usr/bin/env python3
+"""Proofs of the firmware's GPS port on the built node (`--serial1=<port>`): a fix, the position and the date
+come from a pty, from a FIFO and from a file that is appended to; sentences with a wrong checksum give no fix.
+No GPS receiver, no radio, no network. Real time: the firmware's GPS logic runs once a second.
+
+Run by tools/check; by hand: SOFTNODE_NODE=<meshcom-node> SOFTNODE_WORK=<folder> python3 gps.py
+"""
+import os
+import select
+import threading
+import unittest
+
+import page
+import softnode
+
+QUESTION = b"$PCAS06,0*1B\r\n"  # what the firmware asks a GPS module at its start, to learn its type
+
+
+def sentence(text, wrong=0):
+    checksum = 0
+    for letter in text:
+        checksum ^= ord(letter)
+    return f"${text}*{(checksum + wrong) & 255:02X}\r\n"
+
+
+def pair(second, wrong=0):
+    """One second of a receiver at 52.52 N 13.41 E, 35 m, on 2031-05-06: a date no PC clock gives."""
+    place = "5231.200,N,01324.600,E"
+    return (sentence(f"GPGGA,1234{second:02d}.00,{place},1,08,0.9,35.0,M,46.9,M,,", wrong)
+            + sentence(f"GPRMC,1234{second:02d}.00,A,{place},0.0,0.0,060531,,,A", wrong)).encode()
+
+
+class Gps(softnode.Case):
+    def port(self, kind):
+        """A GPS port of this kind: (the path for --serial1, what the feed writes to)."""
+        if kind == "pty":
+            # Left as the kernel made it (echo on, line ends translated): a node that does not set its
+            # line raw then gets its own question back and echoes the feed.
+            feed, line = os.openpty()
+            self.addCleanup(os.close, feed)
+            self.addCleanup(os.close, line)
+            return os.ttyname(line), feed
+        path = self.work / f"{kind}.nmea"
+        if kind == "fifo":
+            os.mkfifo(path)
+            feed = os.open(path, os.O_RDWR)  # this side must not wait for the node's open
+        else:
+            feed = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_APPEND)
+        self.addCleanup(os.close, feed)
+        return path, feed
+
+    def gps_node(self, name, kind):
+        path, feed = self.port(kind)
+        node = self.start(name, "--net_off=1", f"--serial1={path}")
+        self.seen(f"{name}.out", page.READY, 30)
+        page.say(self, node, name, "--gps on", "--gpsdebug on")
+        return node, feed
+
+    def feed(self, to, wrong=0, seconds=60):
+        """Write one pair a second to `to` until `seconds` have passed or the test ends; returns the thread."""
+        stop = threading.Event()
+        self.addCleanup(stop.set)
+
+        def write():
+            for second in range(seconds):
+                os.write(to, pair(second, wrong))
+                if stop.wait(1):
+                    return
+        thread = threading.Thread(target=write, daemon=True)
+        thread.start()
+        return thread
+
+    def seen(self, file, text, seconds, count=1):
+        line = self.wait_line(file, text, seconds, count=count)
+        self.assertTrue(line, f"{file}: no line with {text!r} within {seconds} s (wanted {count} of them)")
+        return line
+
+    def count(self, file, text):
+        return (self.work / file).read_text(errors="replace").count(text)
+
+    def no_gps_yet(self, node, name):
+        """The node says "fix:no" twice more, has never had a fix, and its position page has neither a place
+        nor a GPS date."""
+        self.seen(f"{name}.out", "fix:no", 30, count=self.count(f"{name}.out", "fix:no") + 2)
+        page.say(self, node, name, "--pos")
+        self.assertIn("[CPU]", self.seen(f"{name}.out", "...DATE: ", 10))  # the date line names its source
+        self.assertEqual(self.count(f"{name}.out", "...LAT: 0.0000 N"), 1)
+        self.assertEqual(self.count(f"{name}.out", "fix:yes"), 0)
+
+    def test_a_fix_from_a_pty_a_fifo_and_a_file_that_is_appended_to(self):
+        kinds = ("pty", "fifo", "file")
+        nodes = {kind: self.gps_node(kind, kind) for kind in kinds}
+        for kind, (node, _) in nodes.items():  # control: no feed, no fix
+            self.no_gps_yet(node, kind)
+        for _, feed in nodes.values():
+            self.feed(feed)
+        for kind, (node, _) in nodes.items():
+            with self.subTest(kind):
+                self.seen(f"{kind}.out", "fix:yes sat:8 hdop:0.9", 30)
+                self.seen(f"{kind}.out", "position  : lat:52.520000 lon:13.410000 alt:35.0", 30)
+                page.say(self, node, kind, "--pos")
+                self.seen(f"{kind}.out", "...LAT: 52.5200 N", 10)
+                date = self.seen(f"{kind}.out", "...DATE: ", 10, count=2)  # the first is the control's
+                self.assertIn("...DATE: 2031.05.06 ", date)
+                self.assertIn("[GPS]", date)
+        # The line goes both ways: the pty's other side got the firmware's question and nothing else.
+        side = nodes["pty"][1]
+        self.assertEqual(os.read(side, 4096) if select.select([side], [], [], 0)[0] else b"", QUESTION)
+        # A FIFO is a feed to read only: opened for writing too it would hand the node its own question
+        # back, and the firmware's line of what it read as the answer would show it.
+        self.assertNotIn("$PCAS06", self.seen("fifo.out", "[GPS ]<<<", 10))
+
+    def test_sentences_with_a_wrong_checksum_give_no_fix(self):
+        node, feed = self.gps_node("node", "pty")
+        self.feed(feed, wrong=1, seconds=10).join()
+        self.no_gps_yet(node, "node")
+        # Control: the same sentences with the right checksum, on the same node.
+        self.feed(feed)
+        self.seen("node.out", "fix:yes sat:8 hdop:0.9", 30)
+
+
+if __name__ == "__main__":
+    unittest.main()
