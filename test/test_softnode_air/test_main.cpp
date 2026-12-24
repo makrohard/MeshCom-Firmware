@@ -246,7 +246,26 @@ int heard_off_by(int32_t off_hz) {
     return w.got.count(1);
 }
 
+// What B receives when A sends with one setting and B listens with another.
+int heard(const extradio::RadioConfig& sender, const extradio::RadioConfig& receiver) {
+    World w("node A\nnode B\nlink A B\n");
+    w.air.node_up(0, sender, 0);
+    w.air.node_up(1, receiver, 0);
+    TEST_ASSERT_TRUE(w.send("A", 0));
+    w.run();
+    return w.got.count(1);
+}
+
 void test_radios_up_to_a_quarter_of_the_bandwidth_apart_hear_each_other() {
+    extradio::RadioConfig narrow = meshcom(), beside = meshcom(), sync = meshcom();
+    narrow.bw_hz = beside.bw_hz = 125000;
+    beside.freq_hz += 31250;  // a quarter of 125 kHz
+    sync.sync_word = 0x12;
+    TEST_ASSERT_EQUAL(1, heard(narrow, beside));
+    beside.freq_hz += 1;
+    TEST_ASSERT_EQUAL(0, heard(narrow, beside));
+    TEST_ASSERT_EQUAL(0, heard(meshcom(), narrow));  // another bandwidth
+    TEST_ASSERT_EQUAL(0, heard(meshcom(), sync));    // another sync word
     for (int32_t side : {1, -1}) {  // the receiver above and below the sender
         TEST_ASSERT_EQUAL(1, heard_off_by(side * 12));  // the firmware's rounding against a round number
         TEST_ASSERT_EQUAL(1, heard_off_by(side * 62500));  // exactly a quarter of 250 kHz
