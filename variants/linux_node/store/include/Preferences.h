@@ -51,7 +51,6 @@ class Preferences {
     double getDouble(const char *key, double d = NAN) { get(key, DBL, &d, sizeof d); return d; }
     bool getBool(const char *key, bool d = false) { return getUChar(key, d ? 1 : 0) != 0; }
     String getString(const char *key, const String &d = String());
-    size_t getString(const char *key, char *value, size_t maxLen);   // length with the final 0; 0 = no fit
     size_t getBytesLength(const char *key);
     size_t getBytes(const char *key, void *buf, size_t maxLen);      // 0 when it does not fit
 

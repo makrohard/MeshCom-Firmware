@@ -357,13 +357,6 @@ String Preferences::getString(const char *key, const String &dflt) {
     return e ? String(e->data.c_str()) : dflt;
 }
 
-size_t Preferences::getString(const char *key, char *value, size_t maxLen) {
-    const Entry *e = find(space_, key, STR);
-    if (!e || !value || e->data.size() + 1 > maxLen) return 0;
-    memcpy(value, e->data.c_str(), e->data.size() + 1);
-    return e->data.size() + 1;
-}
-
 size_t Preferences::getBytesLength(const char *key) {
     const Entry *e = find(space_, key, BLOB);
     return e ? e->data.size() : 0;

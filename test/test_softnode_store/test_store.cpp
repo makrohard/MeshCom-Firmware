@@ -506,7 +506,6 @@ static void ck(bool ok, const char *what) {
 static int interfaceCases(int phase, bool wrong) {
     Preferences a, b;
     uint8_t blob[300], got[300];
-    char text[64];
     for (int n = 0; n < 300; n++) blob[n] = (uint8_t)(n * 7);
     nvs_stats_t st;
 
@@ -528,7 +527,6 @@ static int interfaceCases(int phase, bool wrong) {
         ck(b.putInt("fromB", 9) == 4 && a.getInt("fromB", 0) == 9, "and the other way round");
         ck(a.getBytesLength("blob") == 300 && a.getBytes("blob", got, 299) == 0 && a.getBytes("blob", got, 300) == 300
                && !memcmp(blob, got, 300), "blob round trip, a short buffer gives 0");
-        ck(a.getString("s", text, 3) == 0 && a.getString("s", text, 4) == 4 && !strcmp(text, "abc"), "getString into a buffer counts the final 0");
         ck(a.putInt("gone", 1) == 4 && a.remove("gone") && !a.isKey("gone") && !a.remove("gone"), "remove");
         b.end();
         ck(b.begin("Api", true) && b.putInt("ro", 1) == 0 && !b.remove("s") && !b.clear() && b.getInt("i32", 0) == -5, "a read-only object reads and changes nothing");
