@@ -22,6 +22,7 @@
 #include <poll.h>
 #include <signal.h>
 #include <string>
+#include <sys/resource.h>
 #include <sys/stat.h>
 #include <sys/vfs.h>
 #include <sys/wait.h>
@@ -160,7 +161,7 @@ static int findsOneGenFrom(uint32_t last) {
 
 // ---- S1: the text form ----------------------------------------------------------------------------
 static const char kOdd[] = " line1\nline2\r back\\slash \x01 \xc3\xbc end ";   // spaces at both ends, control bytes, UTF-8
-static const float kFloats[] = {0.1f, -0.0f, 1.17549435e-38f, 1e-45f, 3.40282347e+38f};
+static const float kFloats[] = {110.379135f, -0.0f, 1.17549435e-38f, 1e-45f, 3.40282347e+38f};
 static const double kDoubles[] = {1.0 / 3, -0.0, 2.2250738585072014e-308, 5e-324, 1.7976931348623157e+308};
 
 static void putIntegers(Preferences &p) {
@@ -241,7 +242,12 @@ static void test_damaged_file_stops_the_node_and_stays_untouched() {
         {"u8 a 1\n", "Bad.txt:", "end line is missing"},
         {"u9 a 1\nend 1\n", " line 1:", "unknown type"},
         {"u8 a 256\nend 1\n", " line 1:", "does not fit the type"},
+        {"i8 a -129\nend 1\n", " line 1:", "does not fit the type"},
+        {"u64 a 18446744073709551616\nend 1\n", " line 1:", "does not fit the type"},
+        {"u8 a 1x\nend 1\n", " line 1:", "does not fit the type"},
+        {"u8 SixteenCharsKey_ 1\nend 1\n", " line 1:", "not a key name"},
         {"u8 a 1\nu8 a 2\nend 2\n", " line 2:", "there twice"},
+        {"u8 a 1\nend 1\nu8 b 1\n", " line 3:", "text after the end line"},
         {"u8 a 1\nend 2\n", " line 2:", "does not match the number of keys"},
     };
     int n = 0;
@@ -258,6 +264,12 @@ static void test_damaged_file_stops_the_node_and_stays_untouched() {
         writeFile(file, "u8 a 1\nend 1\n");
         TEST_ASSERT_EQUAL_INT_MESSAGE(0, run(dir, findsA), bad.why);
     }
+    // a copy a person left beside the file: its name is no namespace name
+    std::string dir = nodeDir(g_work, "copy"), copy = dir + "/nvs/Bad (copy).txt";
+    writeFile(dir + "/nvs/Bad.txt", "u8 a 1\nend 1\n");
+    writeFile(copy, "u8 a 1\nend 1\n");
+    TEST_ASSERT_EQUAL_INT(78, run(dir, findsA));
+    TEST_ASSERT_NOT_NULL(strstr(readFile(g_work + "/stderr.txt").c_str(), (copy + ": the file name is not a namespace name").c_str()));
 }
 
 // ---- S3, S5, S7: restart, power cut before the save, leftover of a cut save -----------------------
@@ -266,6 +278,9 @@ static void test_values_survive_a_restart() {
     TEST_ASSERT_EQUAL_INT(0, run(dir, [] { return saveGen(7); }));
     TEST_ASSERT_EQUAL_INT(0, run(dir, [] { return findsGen(7); }));
     TEST_ASSERT_EQUAL_INT(1, run(dir, [] { return findsGen(8); }));   // control: the finder can say no
+    struct stat st;   // the file holds the WiFi password
+    TEST_ASSERT_EQUAL_INT(0, stat((dir + "/nvs/Gen.txt").c_str(), &st));
+    TEST_ASSERT_EQUAL_HEX32(0600, st.st_mode & 0777);
 }
 
 static void test_power_cut_before_the_save_keeps_the_old_file_whole() {
@@ -282,6 +297,32 @@ static void test_leftover_of_a_cut_save_is_removed_at_the_next_start() {   // no
     writeFile(tmp, "u32 gen 8\nu64 k0 80");
     TEST_ASSERT_EQUAL_INT(0, run(dir, [] { return findsGen(7); }));
     TEST_ASSERT_FALSE(exists(tmp));
+}
+
+// The firmware's factory reset is a clear() of a saved namespace, an emptied list a remove() of its key.
+static int clearOrRemove(bool all) {
+    Preferences p;
+    if (!p.begin("Gen", false)) return 2;
+    bool ok = all ? p.clear() : p.remove("k0");
+    p.end();
+    return ok ? 0 : 1;
+}
+// 0 when exactly `gone` (a key) is missing from generation 7, or, for nullptr, every key.
+static int findsWithout(const char *gone) {
+    Preferences p;
+    if (!p.begin("Gen", true)) return 2;
+    bool ok = p.isKey("gen") == (gone != nullptr);
+    for (int i = 0; i < kItems; i++) ok = ok && p.isKey(itemKey(i).c_str()) == (gone != nullptr && itemKey(i) != gone);
+    return ok ? 0 : 1;
+}
+static void test_removed_and_cleared_keys_stay_gone_after_a_restart() {
+    std::string dir = nodeDir(g_work, "n");
+    TEST_ASSERT_EQUAL_INT(0, run(dir, [] { return saveGen(7); }));
+    TEST_ASSERT_EQUAL_INT(1, run(dir, [] { return findsWithout("k0"); }));   // control: the key is there before
+    TEST_ASSERT_EQUAL_INT(0, run(dir, [] { return clearOrRemove(false); }));
+    TEST_ASSERT_EQUAL_INT(0, run(dir, [] { return findsWithout("k0"); }));
+    TEST_ASSERT_EQUAL_INT(0, run(dir, [] { return clearOrRemove(true); }));
+    TEST_ASSERT_EQUAL_INT(0, run(dir, [] { return findsWithout(nullptr); }));
 }
 
 // ---- S4: nothing is written when nothing changed --------------------------------------------------
@@ -372,13 +413,12 @@ static int killRounds(const std::string &root, const char *name, int rounds, int
 
 static void test_kill_during_saves_leaves_one_whole_generation() {
     int metTmp = killRounds(g_work, "kill", 100, SIGKILL);
+    killRounds(g_work, "term", 20, SIGTERM);
     struct statfs fs;
     TEST_ASSERT_EQUAL_INT(0, statfs(g_work.c_str(), &fs));
-    if (fs.f_type == TMPFS_MAGIC || fs.f_type == RAMFS_MAGIC)
-        TEST_MESSAGE("the temporary folder lies in memory: set TMPDIR to a folder on a disk to prove the saves there");
-    else
-        TEST_ASSERT_TRUE_MESSAGE(metTmp >= 1, "on a disk no kill met a save: the rounds proved nothing");
-    killRounds(g_work, "term", 20, SIGTERM);
+    if (fs.f_type == TMPFS_MAGIC || fs.f_type == RAMFS_MAGIC)   // "ignored": pio shows that, not a plain message
+        TEST_IGNORE_MESSAGE("the temporary folder lies in memory: set TMPDIR to a folder on a disk to prove the saves there");
+    TEST_ASSERT_TRUE_MESSAGE(metTmp >= 1, "on a disk no kill met a save: the rounds proved nothing");
 }
 
 static void test_kill_rounds_notice_a_broken_file() {   // the two controls of the kill rounds
@@ -417,6 +457,14 @@ static int saveIntoReadOnlyFolder(const std::string &nvs, bool openAgain) {
     return ok ? 0 : 1;
 }
 
+// Puts generation 8 while no file may grow beyond 1 KB: like a full disk, the write stops half way.
+static int saveOnFullDisk() {
+    signal(SIGXFSZ, SIG_IGN);
+    struct rlimit full = {1024, RLIM_INFINITY};
+    if (setrlimit(RLIMIT_FSIZE, &full) != 0) return 3;
+    return saveGen(8);
+}
+
 static int countOf(const std::string &text, const char *part) {
     int n = 0;
     for (size_t at = text.find(part); at != std::string::npos; at = text.find(part, at + 1)) n++;
@@ -436,6 +484,16 @@ static void test_failed_save_is_logged_and_tried_again() {
     // the folder is writable again: the next end() writes all, a new process finds it
     TEST_ASSERT_EQUAL_INT(0, run(b, [&] { return saveIntoReadOnlyFolder(b + "/nvs", true); }));
     TEST_ASSERT_EQUAL_INT(0, run(b, [] { return findsGen(7); }));
+}
+
+static void test_full_disk_keeps_the_old_file_whole() {
+    std::string dir = nodeDir(g_work, "n");
+    TEST_ASSERT_EQUAL_INT(0, run(dir, [] { return saveGen(7); }));
+    TEST_ASSERT_EQUAL_INT(0, run(dir, saveOnFullDisk));
+    std::string said = readFile(g_work + "/stderr.txt");
+    TEST_ASSERT_EQUAL_INT_MESSAGE(1, countOf(said, "cannot write"), said.c_str());
+    TEST_ASSERT_FALSE(exists(dir + "/nvs/Gen.txt.tmp"));
+    TEST_ASSERT_EQUAL_INT(0, run(dir, [] { return findsGen(7); }));
 }
 
 // ---- S9: like NVS on the board ---------------------------------------------------------------------
@@ -529,10 +587,12 @@ int main(int, char **) {
     RUN_TEST(test_values_survive_a_restart);
     RUN_TEST(test_power_cut_before_the_save_keeps_the_old_file_whole);
     RUN_TEST(test_leftover_of_a_cut_save_is_removed_at_the_next_start);
+    RUN_TEST(test_removed_and_cleared_keys_stay_gone_after_a_restart);
     RUN_TEST(test_same_values_write_nothing);
     RUN_TEST(test_kill_during_saves_leaves_one_whole_generation);
     RUN_TEST(test_kill_rounds_notice_a_broken_file);
     RUN_TEST(test_failed_save_is_logged_and_tried_again);
+    RUN_TEST(test_full_disk_keeps_the_old_file_whole);
     RUN_TEST(test_interface_behaves_like_nvs);
     RUN_TEST(test_folder_in_memory_works_the_same);
     return UNITY_END();

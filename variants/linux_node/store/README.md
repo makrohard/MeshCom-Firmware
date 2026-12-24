@@ -36,9 +36,10 @@ A person or LHPC can read and write these files while the node is stopped.
   shared by every `Preferences` object of the process.
 - Stricter than NVS: a namespace name is a file name (letters, digits, `_`, `-`), a key has no space or
   control character. The firmware's names all fit.
-- Different: on the board each put is committed at once, here at `end()`. At the pin every `begin()` of the
-  firmware has its `end()` in the same function, so nothing stays open; `checks/prefs_pairs.py` looks at
-  that in every check run. No size limit: the disk is the limit (see STUBS.md for the storage figures).
+- Different: on the board each put is committed at once, here at `end()`. At the pin every `begin()` in the
+  files the node is built from has its `end()` in the same function, so nothing stays open;
+  `checks/prefs_pairs.py` looks at that in every check run. No size limit: the disk is the limit (see
+  STUBS.md for the storage figures).
 - The node stands still during a save: no other task runs, simulated time does not move. Measured on this
   PC (btrfs on RAID 1): 0.1 to 0.3 s per save. The firmware saves on settings changes and counters, not per
   message.
@@ -46,11 +47,12 @@ A person or LHPC can read and write these files while the node is stopped.
 
 ## Proof
 `tools/check quick` runs all three:
-- `test/test_softnode_store` (one program of `pio test -e native_softnode`, 11 checks, about 40 s): the
-  store without the firmware. Restart, same values write nothing, cut before the save, 100 rounds of
-  `kill -9` and 20 of SIGTERM during saves (the file always reads and holds one generation, never an older
-  one), refused files, a failed save, the interface cases before and after a restart, the same on a folder
-  in memory.
+- `test/test_softnode_store` (one program of `pio test -e native_softnode`, 13 checks, about 40 s): the
+  store without the firmware. Restart, removed and cleared keys stay gone, same values write nothing, cut
+  before the save, 100 rounds of `kill -9` and 20 of SIGTERM during saves (the file always reads and holds
+  one generation, never an older one), refused files, a failed save, a full disk, the interface cases
+  before and after a restart, the same on a folder in memory. With the temporary folder in memory the
+  kill rounds end as "skipped": set TMPDIR to a folder on a disk.
 - `checks/store.py` (5 checks, about 30 s): the same inside the built node. The firmware's `--setcall`
   reaches `Credentials.txt` and survives a hard stop, an edited file is used, a file with a few keys is
   used, a second folder has its own settings, a damaged file stops the node at the firmware's first read of

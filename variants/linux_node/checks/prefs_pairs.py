@@ -2,8 +2,9 @@
 in the same function.
 
 On the board a put is saved at once; in the Linux node it reaches the disk at end() (store/README.md).
-So a begin() that is left open would keep new settings in memory only. MeshCom's code closes each one
-at the pin; this proof says so again after every move of the pin and for our own files.
+So a begin() that is left open would keep new settings in memory only. In the files the node is built
+from MeshCom's code closes each one at the pin; this proof says so again after every move of the pin
+and for our own files.
 
 A plain line scan, no parser: a function ends at a line that is just "}" in column 0, which is how
 these sources are written. The object names are those of the "Preferences <name>" lines of the scanned
