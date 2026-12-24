@@ -1,0 +1,18 @@
+# Three stand-in nodes in a line, A - B - C. A and C do not hear each other, so their
+# frames at 2.5 s and 2.6 s collide at B (the hidden node case).
+layout line3.layout
+until 6000
+run {bin}/air-standin --radio unix:{dir}/{node}.radio --clock unix:{dir}/{node}.clock
+args A --send 1000:hello-from-A --send 2500:A-again
+args B --send 4000:B-speaks
+args C --send 2600:C-into-A
+
+expect 4 air.log TX
+expect 1 air.log RX B from=A
+expect 0 air.log RX C from=A
+expect 0 air.log RX A from=C
+expect 2 air.log LOST B why=collision
+expect 1 B.out RX hello-from-A
+expect 0 B.out RX A-again
+expect 1 A.out RX B-speaks rssi=-90 snr=8
+expect 1 C.out RX B-speaks rssi=-105 snr=-2

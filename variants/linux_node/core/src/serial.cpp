@@ -1,0 +1,95 @@
+// Serial on Linux: the console on stdin/stdout, the other ports on a path from the node's settings.
+#include "Arduino.h"
+
+#include <cerrno>
+#include <fcntl.h>
+#include <poll.h>
+#include <string>
+#include <sys/stat.h>
+#include <termios.h>
+#include <unistd.h>
+
+HardwareSerial Serial(0);
+HardwareSerial Serial1(1);
+HardwareSerial Serial2(2);
+
+// A real serial line (a GPS receiver on /dev/ttyUSB0) carries bytes as they are, at the speed begin() names.
+// Without this the terminal driver would echo them back and change line ends. A speed Linux has no name
+// for here leaves the line's speed as it is.
+static void raw_line(int fd, unsigned long baud) {
+    static const struct { unsigned long baud; speed_t speed; } speeds[] = {
+        {4800, B4800}, {9600, B9600}, {19200, B19200}, {38400, B38400},
+        {57600, B57600}, {115200, B115200}, {230400, B230400}, {460800, B460800}};
+    termios line;
+    if (tcgetattr(fd, &line) != 0) return;  // not a terminal: a file, a fifo
+    cfmakeraw(&line);
+    for (const auto &s : speeds)
+        if (s.baud == baud) cfsetspeed(&line, s.speed);
+    tcsetattr(fd, TCSANOW, &line);
+}
+
+void HardwareSerial::begin(unsigned long baud, uint32_t, int8_t, int8_t, bool, unsigned long, uint8_t) {
+    if (_in >= 0 || _out >= 0) return;
+    if (_nr == 0) {  // the console keeps the settings of the terminal it was started in
+        _in = STDIN_FILENO;
+        _out = STDOUT_FILENO;
+        return;
+    }
+    const char *path = port_conf(("serial" + std::to_string(_nr)).c_str(), "");
+    if (!*path) return;
+    // Only a line (a character device) has another side that takes what is written. A fifo or a file is a
+    // feed to read: a fifo opened for writing too would hand the node its own bytes back.
+    struct stat st;
+    bool line = stat(path, &st) == 0 && S_ISCHR(st.st_mode);
+    _in = open(path, (line ? O_RDWR : O_RDONLY) | O_NONBLOCK | O_NOCTTY);
+    if (line) _out = _in;
+    if (_in >= 0) raw_line(_in, baud);
+}
+
+void HardwareSerial::end(bool) {
+    if (_nr != 0 && _in >= 0) close(_in);
+    _in = _out = _peeked = -1;
+}
+
+// Takes one waiting byte into _peeked, never blocks.
+bool HardwareSerial::fill() {
+    if (_peeked >= 0) return true;
+    if (_in < 0) return false;
+    pollfd p{_in, POLLIN, 0};
+    uint8_t c;
+    if (poll(&p, 1, 0) <= 0 || !(p.revents & POLLIN) || ::read(_in, &c, 1) != 1) return false;
+    _peeked = c;
+    return true;
+}
+
+int HardwareSerial::available() { return fill() ? 1 : 0; }
+int HardwareSerial::peek() { return fill() ? _peeked : -1; }
+
+int HardwareSerial::read() {
+    if (!fill()) return -1;
+    int c = _peeked;
+    _peeked = -1;
+    return c;
+}
+
+size_t HardwareSerial::read(uint8_t *buffer, size_t size) {
+    size_t n = 0;
+    for (int c; n < size && (c = read()) >= 0; n++) buffer[n] = (uint8_t)c;
+    return n;
+}
+
+void HardwareSerial::flush() {}
+
+size_t HardwareSerial::write(uint8_t c) { return write(&c, 1); }
+
+size_t HardwareSerial::write(const uint8_t *buffer, size_t size) {
+    if (_nr == 0 && _out < 0) _out = STDOUT_FILENO;  // prints before Serial.begin() show as well
+    if (_out < 0) return size;
+    for (size_t done = 0; done < size;) {
+        ssize_t n = ::write(_out, buffer + done, size - done);
+        if (n < 0 && errno == EINTR) continue;
+        if (n <= 0) break;  // a full or closed pipe drops output, it never stalls the node
+        done += (size_t)n;
+    }
+    return size;
+}

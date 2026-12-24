@@ -1,0 +1,33 @@
+# Five real MeshCom nodes in a line (real5.layout).
+# Call: run_mesh.py <this file> --dir <folder> -D bin=<dir of meshcom-air> -D node_bin=<path of
+# meshcom-node> -D seed=1 [--replay]. Another -D seed gives the nodes other seeds, so another run.
+# On a simulated clock a node keeps its network off by itself, and the runner fails a run in
+# which a node says its network is on. Each node sets its callsign on its console, which
+# restarts it as on a board. Nodes are switched on one after the other: nodes switched on in
+# the same instant send their beacons in the same instant for ever.
+layout real5.layout
+until 300000
+run {node_bin} --dir={dir}/{node} --clock=sim:unix:{dir}/{node}.clock --radio=unix:{dir}/{node}.radio
+args N1 --seed={seed}01
+input N1 --setcall XX0AA-1
+input N1 --setinfo on
+args N2 --seed={seed}02
+input N2 --setcall XX0AB-1
+input N2 --setinfo on
+args N3 --seed={seed}03
+input N3 --setcall XX0AC-1
+input N3 --setinfo on
+args N4 --seed={seed}04
+input N4 --setcall XX0AD-1
+input N4 --setinfo on
+args N5 --seed={seed}05
+input N5 --setcall XX0AE-1
+input N5 --setinfo on
+
+expect 10 air.log UP
+# N1 and N3 do not hear each other at the air ...
+expect 0 air.log RX N3 from=N1
+expect 1+ air.log RX N2 from=N1
+expect 1+ air.log RX N3 from=N2
+# ... but N3's console shows a frame of N1 (XX0AA-1) that N2 (XX0AB-1) sent on: the firmware's mesh.
+expect 1+ N3.out RX-LoRa2

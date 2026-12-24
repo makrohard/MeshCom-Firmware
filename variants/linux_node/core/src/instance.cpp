@@ -1,0 +1,157 @@
+// What makes one node different from the next: its folder, its settings, its seed, its hardware address.
+#include "port.h"
+
+#include <cerrno>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include <ctime>
+#include <fcntl.h>
+#include <map>
+#include <string>
+#include <sys/file.h>
+#include <sys/random.h>
+#include <sys/stat.h>
+#include <unistd.h>
+
+extern "C" void port_clock_setup(int sim, int64_t epoch_us, uint64_t read_cost_us);
+extern "C" void port_clock_client_start(const char *unix_path);
+
+namespace {
+std::map<std::string, std::string> g_conf;
+std::string g_dir;
+char **g_argv = nullptr;
+uint64_t g_rng[4];  // xoshiro256**
+uint64_t g_seed = 1;
+
+[[noreturn]] void usage(const char *why) {
+    fprintf(stderr,
+            "node: %s\n"
+            "usage: node --dir=<folder> [--seed=<n>] [--clock=real|sim|sim:unix:<path>] [--<key>=<value> ...]\n"
+            "       more settings: <folder>/node.conf, one key=value per line\n",
+            why);
+    exit(64);
+}
+
+uint64_t splitmix64(uint64_t &x) {
+    uint64_t z = (x += 0x9e3779b97f4a7c15ULL);
+    z = (z ^ (z >> 30)) * 0xbf58476d1ce4e5b9ULL;
+    z = (z ^ (z >> 27)) * 0x94d049bb133111ebULL;
+    return z ^ (z >> 31);
+}
+
+uint64_t rotl(uint64_t x, int k) { return (x << k) | (x >> (64 - k)); }
+
+uint64_t next_u64() {
+    uint64_t *s = g_rng;
+    uint64_t result = rotl(s[1] * 5, 7) * 9, t = s[1] << 17;
+    s[2] ^= s[0]; s[3] ^= s[1]; s[1] ^= s[2]; s[0] ^= s[3];
+    s[2] ^= t;
+    s[3] = rotl(s[3], 45);
+    return result;
+}
+
+void set_pair(const std::string &pair, bool overwrite) {
+    size_t eq = pair.find('=');
+    if (eq == std::string::npos || eq == 0) usage(("not key=value: " + pair).c_str());
+    std::string key = pair.substr(0, eq);
+    if (overwrite || !g_conf.count(key)) g_conf[key] = pair.substr(eq + 1);
+}
+}  // namespace
+
+extern "C" {
+
+void port_init(int argc, char **argv) {
+    g_argv = argv;
+    // The board has no time zone: the firmware's mktime() and localtime_r() count in UTC and it adds its
+    // own offset setting. Without this the node would take the PC's zone.
+    setenv("TZ", "UTC0", 1);
+    tzset();
+    for (int i = 1; i < argc; i++) {
+        if (strncmp(argv[i], "--", 2) != 0) usage("arguments are --key=value");
+        set_pair(argv[i] + 2, true);
+    }
+    if (!g_conf.count("dir")) usage("--dir is missing: every node needs its own folder");
+    g_dir = g_conf["dir"];
+    if (mkdir(g_dir.c_str(), 0700) != 0 && errno != EEXIST) usage(("cannot create " + g_dir).c_str());
+    // One node per folder: two would overwrite each other's settings. The lock ends with the process.
+    int lock = open((g_dir + "/node.lock").c_str(), O_RDWR | O_CREAT | O_CLOEXEC, 0600);
+    if (lock < 0 || flock(lock, LOCK_EX | LOCK_NB) != 0) {
+        fprintf(stderr, "node: %s is in use by another node (or cannot be written)\n", g_dir.c_str());
+        exit(73);
+    }
+    if (FILE *f = fopen((g_dir + "/node.conf").c_str(), "r")) {
+        char line[1024];
+        while (fgets(line, sizeof line, f)) {
+            std::string s(line);
+            s.erase(s.find_last_not_of(" \t\r\n") + 1);
+            if (!s.empty() && s[0] != '#') set_pair(s, false);
+        }
+        fclose(f);
+    }
+
+    std::string clock = port_conf("clock", "real");
+    bool sim = clock.rfind("sim", 0) == 0;
+    if (!sim && clock != "real") usage("--clock is real, sim or sim:unix:<path>");
+    // Simulated runs repeat: the seed defaults to 1 and wall time starts at --epoch (2026-01-01T00:00:00Z).
+    uint64_t seed = (uint64_t)port_conf_int("seed", 1);
+    if (!sim && !g_conf.count("seed") && getrandom(&seed, sizeof seed, 0) != sizeof seed) usage("no random seed");
+    g_seed = seed;
+    for (uint64_t &word : g_rng) word = splitmix64(seed);
+    port_clock_setup(sim, port_conf_int("epoch", 1767225600L) * 1000000LL, (uint64_t)port_conf_int("clock_read_us", 1));
+    if (clock.rfind("sim:unix:", 0) == 0) port_clock_client_start(clock.c_str() + 9);
+    else if (sim && clock != "sim") usage("--clock is real, sim or sim:unix:<path>");
+}
+
+const char *port_conf(const char *key, const char *dflt) {
+    auto it = g_conf.find(key);
+    return it == g_conf.end() ? dflt : it->second.c_str();
+}
+
+long port_conf_int(const char *key, long dflt) {
+    auto it = g_conf.find(key);
+    if (it == g_conf.end()) return dflt;
+    char *end = nullptr;
+    long v = strtol(it->second.c_str(), &end, 0);
+    if (it->second.empty() || *end) usage(("not a number: --" + it->first + "=" + it->second).c_str());
+    return v;
+}
+
+const char *port_dir(void) { return g_dir.c_str(); }
+
+uint32_t port_random_u32(void) { return (uint32_t)(next_u64() >> 32); }
+
+void port_random_bytes(void *buf, size_t len) {
+    uint8_t *p = (uint8_t *)buf;
+    for (size_t i = 0; i < len; i++) p[i] = (uint8_t)(next_u64() >> 56);
+}
+
+void port_mac(uint8_t mac[6]) {
+    std::string path = g_dir + "/mac";
+    if (FILE *f = fopen(path.c_str(), "rb")) {
+        size_t n = fread(mac, 1, 6, f);
+        fclose(f);
+        if (n == 6) return;
+    }
+    // Made from the seed directly, not drawn from the node's random numbers: a run with a fresh folder
+    // and a run with a kept one see the same numbers.
+    uint64_t x = g_seed ^ 0x6d61636164647265ULL, bits = splitmix64(x);
+    memcpy(mac, &bits, 6);
+    mac[0] = (uint8_t)((mac[0] & 0xfe) | 0x02);  // a locally administered, single-station address
+    if (FILE *f = fopen(path.c_str(), "wb")) {
+        fwrite(mac, 1, 6, f);
+        fclose(f);
+    }
+}
+
+void port_restart(void) {
+    fflush(nullptr);
+    // A board restart drops every connection. Here the new program would inherit the open sockets and
+    // files and could not listen on its own ports again: close all but stdin, stdout and stderr.
+    close_range(3, ~0U, 0);
+    execv("/proc/self/exe", g_argv);
+    perror("node: restart");
+    _exit(71);
+}
+
+}  // extern "C"

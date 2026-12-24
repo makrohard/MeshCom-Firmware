@@ -1,0 +1,50 @@
+# port/core: what is faked or missing, and what it costs a user
+
+Counted in MeshCom's headless file set at 2d81b305 (names / uses): console and serial 22 / 1110, time 14 / 984,
+FreeRTOS 35 / 405, pins and ADC 31 / 351, ESP system calls 105 / 317, heap 12 / 119, I2C and SPI 15 / 79,
+the `ESP` object 10 / 41, random 4 / 20.
+
+## Works as on the board
+- `setup()` and `loop()`, tasks, queues, semaphores, mutexes, `delay`, `millis`, `micros`, wall time,
+  `random`, `esp_random`: real, on one clock and one seed per node. FreeRTOS task notifications, software
+  timers and event groups are not there: this firmware version uses none.
+- `Serial`: the console on stdin and stdout. `Serial1`, `Serial2`: a device, FIFO or file named by
+  `serial1=<path>` / `serial2=<path>`; a real line is set to raw bytes at the firmware's speed and is
+  written to as well, a FIFO or file is only read.
+- `ESP.restart()`, `esp_restart()`: the program starts again with the same arguments; shutdown handlers run first.
+- The hardware address: made once from the seed, kept in `<folder>/mac`.
+
+## Different from the board
+- Tasks take turns only where they wait (delay, queue, semaphore, end of a `loop()` pass). Priorities and the
+  two cores are accepted and not used. Cost: a task that never waits stops the node; on the board the
+  watchdog would restart it. MeshCom's own tasks all wait.
+- Critical sections and `vTaskSuspendAll` do nothing: with one task running at a time nothing can get in.
+- With the simulated clock, time moves only when all tasks wait; a clock reading costs 1 us, a `loop()` pass
+  `loop_step_us` (1000). Cost: none for a user (`--clock=real` is the PC's clock).
+- Deep sleep: the node waits for the timer and starts again; without a timer it ends (exit 0). Light sleep:
+  a plain wait. Wake-up by a pin does not exist.
+- Reset reason: always "power on". Cost: the firmware's crash and brown-out notes after a restart never show.
+- `vTaskDelete` of another task takes it out of the schedule; its thread stays parked until the node ends.
+
+## Answers "not there"
+- Watchdog (`esp_task_wdt_*`): accepted, never fires. Cost: a hung node is not restarted by itself; that is
+  the job of whoever starts it (systemd `Restart=`).
+- Heap numbers: always 8 MB free, no PSRAM. Cost: the heap lines of the firmware's log and page say nothing;
+  the PC's memory is not the limit the firmware guards against.
+- Pins, ADC, PWM, interrupts: writes go nowhere, reads give LOW / 0, no interrupt ever comes. Cost: no button,
+  no LED, no battery voltage (shows 0), no relay or sensor on a pin.
+- I2C (`Wire`): every address answers "nobody there". Cost: no display, no BME/INA/RTC sensors; the firmware
+  reports them as not found and goes on.
+- SPI: transfers return 0. The radio never goes through it: the node uses MeshCom's external-radio backend
+  (port/radio). RadioLib is compiled in unchanged only because the firmware's files name its types.
+- Bluetooth: off through MeshCom's own switch `DISABLE_BLE`; `NimBLEDevice.h` here holds only the names the
+  main file uses outside that switch. Cost: no phone app over Bluetooth; the page and the network ports stay.
+- Chip facts (`ESP.getChipModel` and friends): "Linux", revision 0, 4 MB flash, package 0.
+- `xTaskGetHandle(name)`: NULL. `uxTaskGetStackHighWaterMark`: always 8192 (Linux grows task stacks itself).
+- `setTxBufferSize`: 0, there is no driver buffer; console writes go out at once and are dropped, never
+  waited for, when a pipe is full.
+
+## Bends for a PC compiler (no cost to a user)
+- `char` is unsigned as on the ESP32 (`-funsigned-char`); `unix` is freed for MeshCom's variable of that name;
+  `std::__cxx11::string` (esp32_main.cpp:2925) gets its GCC 8 place back; `sniprintf` is `snprintf`.
+- `long` and pointers are 64 bit here, 32 bit on the board: see the risks in RESULT-node1.md.

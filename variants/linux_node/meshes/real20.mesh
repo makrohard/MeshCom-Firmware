@@ -1,0 +1,79 @@
+# Twenty real MeshCom nodes in the grid of real20.layout.
+# Call: run_mesh.py <this file> --dir <folder> -D bin=<dir of meshcom-air> -D node_bin=<path of
+# meshcom-node> -D seed=1 [--replay]. Another -D seed gives the nodes other seeds, so another run.
+# On a simulated clock a node keeps its network off by itself, and the runner fails a run in
+# which a node says its network is on. Each node sets its callsign on its console, which
+# restarts it as on a board. Nodes are switched on one after the other: nodes switched on in
+# the same instant send their beacons in the same instant for ever.
+layout real20.layout
+until 240000
+run {node_bin} --dir={dir}/{node} --clock=sim:unix:{dir}/{node}.clock --radio=unix:{dir}/{node}.radio
+args N01 --seed={seed}01
+input N01 --setcall XX0AA-1
+input N01 --setinfo on
+args N02 --seed={seed}02
+input N02 --setcall XX0AB-1
+input N02 --setinfo on
+args N03 --seed={seed}03
+input N03 --setcall XX0AC-1
+input N03 --setinfo on
+args N04 --seed={seed}04
+input N04 --setcall XX0AD-1
+input N04 --setinfo on
+args N05 --seed={seed}05
+input N05 --setcall XX0AE-1
+input N05 --setinfo on
+args N06 --seed={seed}06
+input N06 --setcall XX0AF-1
+input N06 --setinfo on
+args N07 --seed={seed}07
+input N07 --setcall XX0AG-1
+input N07 --setinfo on
+args N08 --seed={seed}08
+input N08 --setcall XX0AH-1
+input N08 --setinfo on
+args N09 --seed={seed}09
+input N09 --setcall XX0AI-1
+input N09 --setinfo on
+args N10 --seed={seed}10
+input N10 --setcall XX0AJ-1
+input N10 --setinfo on
+args N11 --seed={seed}11
+input N11 --setcall XX0AK-1
+input N11 --setinfo on
+args N12 --seed={seed}12
+input N12 --setcall XX0AL-1
+input N12 --setinfo on
+args N13 --seed={seed}13
+input N13 --setcall XX0AM-1
+input N13 --setinfo on
+args N14 --seed={seed}14
+input N14 --setcall XX0AN-1
+input N14 --setinfo on
+args N15 --seed={seed}15
+input N15 --setcall XX0AO-1
+input N15 --setinfo on
+args N16 --seed={seed}16
+input N16 --setcall XX0AP-1
+input N16 --setinfo on
+args N17 --seed={seed}17
+input N17 --setcall XX0AQ-1
+input N17 --setinfo on
+args N18 --seed={seed}18
+input N18 --setcall XX0AR-1
+input N18 --setinfo on
+args N19 --seed={seed}19
+input N19 --setcall XX0AS-1
+input N19 --setinfo on
+args N20 --seed={seed}20
+input N20 --setcall XX0AT-1
+input N20 --setinfo on
+
+# Every node comes up twice: when switched on and after the restart.
+expect 40 air.log UP
+expect 100+ air.log TX
+expect 100+ air.log RX
+# Nodes in the middle and in a corner show received frames on their console.
+expect 1+ N07.out RX-LoRa2
+expect 1+ N14.out RX-LoRa2
+expect 1+ N20.out RX-LoRa2

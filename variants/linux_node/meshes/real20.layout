@@ -1,0 +1,60 @@
+# Twenty nodes in a grid of 4 rows and 5 columns, N01 top left, N20 bottom right:
+#   N01 N02 N03 N04 N05
+#   N06 N07 N08 N09 N10
+#   N11 N12 N13 N14 N15
+#   N16 N17 N18 N19 N20
+# A node hears only its neighbours left, right, above and below. Links along a row are
+# good; links between rows are weak, slower and lose one frame in ten.
+# Every node is switched on a little under two seconds after the one before.
+seed 20
+node N01
+node N02 start=1737
+node N03 start=3548
+node N04 start=5433
+node N05 start=7392
+node N06 start=8525
+node N07 start=10632
+node N08 start=11913
+node N09 start=14168
+node N10 start=15597
+node N11 start=17100
+node N12 start=19577
+node N13 start=21228
+node N14 start=22953
+node N15 start=23852
+node N16 start=25725
+node N17 start=27672
+node N18 start=29693
+node N19 start=30888
+node N20 start=33057
+link N01 N02 rssi=-88 snr=9
+link N01 N06 rssi=-112 snr=-6 delay=3 loss=0.1
+link N02 N03 rssi=-88 snr=9
+link N02 N07 rssi=-112 snr=-6 delay=3 loss=0.1
+link N03 N04 rssi=-88 snr=9
+link N03 N08 rssi=-112 snr=-6 delay=3 loss=0.1
+link N04 N05 rssi=-88 snr=9
+link N04 N09 rssi=-112 snr=-6 delay=3 loss=0.1
+link N05 N10 rssi=-112 snr=-6 delay=3 loss=0.1
+link N06 N07 rssi=-88 snr=9
+link N06 N11 rssi=-112 snr=-6 delay=3 loss=0.1
+link N07 N08 rssi=-88 snr=9
+link N07 N12 rssi=-112 snr=-6 delay=3 loss=0.1
+link N08 N09 rssi=-88 snr=9
+link N08 N13 rssi=-112 snr=-6 delay=3 loss=0.1
+link N09 N10 rssi=-88 snr=9
+link N09 N14 rssi=-112 snr=-6 delay=3 loss=0.1
+link N10 N15 rssi=-112 snr=-6 delay=3 loss=0.1
+link N11 N12 rssi=-88 snr=9
+link N11 N16 rssi=-112 snr=-6 delay=3 loss=0.1
+link N12 N13 rssi=-88 snr=9
+link N12 N17 rssi=-112 snr=-6 delay=3 loss=0.1
+link N13 N14 rssi=-88 snr=9
+link N13 N18 rssi=-112 snr=-6 delay=3 loss=0.1
+link N14 N15 rssi=-88 snr=9
+link N14 N19 rssi=-112 snr=-6 delay=3 loss=0.1
+link N15 N20 rssi=-112 snr=-6 delay=3 loss=0.1
+link N16 N17 rssi=-88 snr=9
+link N17 N18 rssi=-88 snr=9
+link N18 N19 rssi=-88 snr=9
+link N19 N20 rssi=-88 snr=9

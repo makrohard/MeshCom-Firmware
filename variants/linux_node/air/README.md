@@ -1,0 +1,30 @@
+# port/air: the simulated air (prototype)
+
+One program, `meshcom-air`: every node connects to it with MeshCom's own external-radio protocol (the seam
+agreed with node3, `port/radio/SEAM.md`); a plain text layout file says which node hears which.
+Usage, files in the run folder and the clock lines: top of `src/main.cpp`. Layout file: top of `src/layout.h`.
+The rules of the air (collision, time on air, busy, loss by seed): top of `src/air.h`.
+
+Build and test: `cmake -S port/air -B <dir> && cmake --build <dir> && <dir>/test_air`
+- `test_air`: the rules alone, no sockets, no firmware; each rule next to its control.
+- `air-standin` (`test/standin.cpp`): stand-in node = MeshCom's unchanged client side of the seam + a script.
+
+Run a mesh: `tools/run_mesh.py meshes/line3.mesh --dir <run folder> -D bin=<dir> [--replay]` starts the air and
+one node per `node` line of the layout, waits for the simulated time to pass and checks the lines of the test
+file against `air.log` and the nodes' output (file format: top of `tools/run_mesh.py`). `--replay` runs twice
+and fails on any difference. A node that says `[NET ]...network on` fails the run. `meshes/`: `line3` = three
+stand-in nodes with a hidden node, `grid20` = twenty stand-in nodes; `real2`, `real5`, `real20` = two, five (a
+line) and twenty real nodes, network off (`-D node_bin=<path of meshcom-node> -D seed=1`; another seed gives
+another run).
+- `test/test_runner.py <dir> <scratch folder>`: the runner and the clock, each check with a control that fails.
+
+A real board in the simulated mesh: `meshcom-air-cable --a <socket of a layout node> --b <our bridge>` (top
+of `src/cable.cpp`), air on `--clock real`. `test/test_cable.py <dir> <scratch folder>`: two airs joined by the
+cable, and the control without it. Not run with a bridge and a radio yet.
+
+The one clock (rules: top of `src/main.cpp`): a node asks the air only when something can reach it, so twenty
+stand-in nodes run 45 simulated seconds in 3 real seconds (10 on a busy PC); asking every millisecond gave
+the same `air.log` in 284 seconds (measured 24 Dec 2026).
+
+Server side of the seam = our bridge's session code, unchanged (`LICENCES.md`), with `src/sim_backend.*` in the
+place of the LoRaHAM daemon. So a node meets the same handshake, timeouts and results as at the real bridge.

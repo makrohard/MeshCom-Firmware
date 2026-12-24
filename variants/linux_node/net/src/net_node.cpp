@@ -1,0 +1,111 @@
+// Per-node address and port settings, see net_node.h.
+#include "net_node.h"
+
+#include "port.h"
+
+#include <arpa/inet.h>
+#include <netdb.h>
+#include <errno.h>
+#include <netinet/in.h>
+#include <stdio.h>
+#include <string.h>
+
+extern "C" int __real_bind(int fd, const struct sockaddr *addr, socklen_t len);
+extern "C" ssize_t __real_recv(int fd, void *buf, size_t len, int flags);
+extern "C" int __real_socket(int domain, int type, int protocol);
+
+uint32_t net_node_addr(void)
+{
+    struct in_addr a;
+    return (inet_pton(AF_INET, port_conf("net_addr", ""), &a) == 1) ? a.s_addr : 0;
+}
+
+uint16_t net_node_port(uint16_t port)
+{
+    char name[32];
+    snprintf(name, sizeof(name), "net_port_%u", (unsigned)port);
+    long v = port_conf_int(name, port);
+    return (v > 0 && v < 65536) ? (uint16_t)v : port;
+}
+
+int net_node_off(void)
+{
+    static int off = -1;
+    if (off < 0) {
+        off = port_conf_int("net_off", port_clock_is_sim()) != 0;
+        // Both lines are matched whole and exactly by test/run.sh and by the air's mesh runner
+        // (port/air/tools/run_mesh.py), which fails a replay whose node says "on".
+        fprintf(stderr, "[NET ]...network %s\n", off ? "off" : "on");
+    }
+    return off;
+}
+
+uint32_t net_node_lookup(const char *host)
+{
+    struct addrinfo hints = {}, *res = NULL;
+    hints.ai_family = AF_INET;
+    if (host == NULL || net_node_off())
+        return 0;
+    int r = getaddrinfo(host, NULL, &hints, &res);
+    if (r != 0 || res == NULL)
+        return 0;
+    uint32_t addr = ((struct sockaddr_in *)res->ai_addr)->sin_addr.s_addr;
+    freeaddrinfo(res);
+    return addr;
+}
+
+// Target of -Wl,--wrap=bind: every bind() of the program lands here, the firmware's own (net console,
+// KISS) as well as WiFiServer's and WiFiUDP's. An IPv4 bind gets the node's port and address settings.
+extern "C" int __wrap_bind(int fd, const struct sockaddr *addr, socklen_t len)
+{
+    if (addr == NULL || addr->sa_family != AF_INET || len < (socklen_t)sizeof(struct sockaddr_in))
+        return __real_bind(fd, addr, len);
+
+    if (net_node_off()) {
+        errno = ENETDOWN;
+        return -1;
+    }
+    struct sockaddr_in a = *(const struct sockaddr_in *)addr;
+    if (a.sin_port != 0)
+        a.sin_port = htons(net_node_port(ntohs(a.sin_port)));
+    if (a.sin_addr.s_addr == htonl(INADDR_ANY) && net_node_addr() != 0)
+        a.sin_addr.s_addr = net_node_addr();
+    int r = __real_bind(fd, (const struct sockaddr *)&a, sizeof(a));
+    if (r != 0) {
+        // Nobody above looks at the result, so say it here: a page that never answers must name
+        // its reason (port taken by another node, or a port below 1024 without the right).
+        int e = errno;
+        char ip[INET_ADDRSTRLEN];
+        fprintf(stderr, "[NET ]...cannot open port %u (asked %u) on %s: %s\n", (unsigned)ntohs(a.sin_port),
+                (unsigned)ntohs(((const struct sockaddr_in *)addr)->sin_port),
+                inet_ntop(AF_INET, &a.sin_addr, ip, sizeof(ip)), strerror(e));
+        errno = e;
+    }
+    return r;
+}
+
+// Target of -Wl,--wrap=socket. With the network off the node gets no internet socket: where it asks for
+// one it gets a Unix socket, which cannot name an internet address, so no bind, connect or send on it
+// reaches the network. The call itself still succeeds: the radio part swaps its own Unix socket in at
+// connect and needs a socket number for that.
+extern "C" int __wrap_socket(int domain, int type, int protocol)
+{
+    if ((domain == AF_INET || domain == AF_INET6) && net_node_off())
+        return __real_socket(AF_UNIX, type, 0);
+    return __real_socket(domain, type, protocol);
+}
+
+// Target of -Wl,--wrap=recv. The framework's WiFiClient::connected() asks for no bytes and reads the
+// state of the connection from errno. lwIP sets it (ENOTCONN after the other side closed, 0 with data
+// waiting); Linux answers 0 and leaves errno as it was. Here the question gets lwIP's answer.
+extern "C" ssize_t __wrap_recv(int fd, void *buf, size_t len, int flags)
+{
+    if (len != 0)
+        return __real_recv(fd, buf, len, flags);
+    char c;
+    ssize_t r = __real_recv(fd, &c, 1, MSG_PEEK | MSG_DONTWAIT);
+    if (r < 0)
+        return r;                         // nothing waiting (EWOULDBLOCK), or the connection broke
+    errno = (r == 0) ? ENOTCONN : 0;
+    return 0;
+}

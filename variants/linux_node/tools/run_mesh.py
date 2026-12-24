@@ -1,0 +1,255 @@
+#!/usr/bin/env python3
+"""run_mesh.py: start one simulated air and its nodes, wait, check who received what.
+
+  run_mesh.py TEST.mesh --dir DIR [-D name=value]... [--replay] [--limit SECONDS]
+
+TEST.mesh is a plain text file (a line that starts with '#' is a comment):
+
+  layout line3.layout            the air's layout file, path relative to TEST.mesh
+  until 6000                     simulated milliseconds the mesh runs
+  run {bin}/air-standin --radio unix:{dir}/{node}.radio --clock unix:{dir}/{node}.clock
+                                 the command of every node; {node} = its name in the layout,
+                                 {dir} = the run folder, other {names} come from -D;
+                                 quotes as in a shell keep words together
+  args A --send 1000:hello       more arguments for one node
+  input A --setcall XX0XX-1      one line for that node's standard input (its console); the
+                                 node finds all its input lines waiting when it starts
+  expect 1 air.log RX B from=A   that many lines of that file in the run folder hold all
+  expect 0 air.log RX C from=A   these words (whole words, any order); "2+" = at least 2
+
+The run folder is DIR/run, made new each time. Per node X it gets X.in (the input lines),
+X.out and X.err (the node's output) and the folder X/ (the node's working folder), beside
+what the air writes there (air.log, X.radio, X.clock). The nodes are those of the layout
+file. A node must not end before the air; when the air has ended, a node that still runs
+is ended, and its exit code is not looked at.
+
+--replay runs the mesh twice in the same folder (the first run is kept as DIR/first) and
+also fails when air.log or any node's output differs between the two runs.
+
+A mesh run stays off the real network, or its result would depend on it: a node that
+writes the line "[NET ]...network on" to X.err fails the run.
+
+Exit code: 0 = all held, 1 = a check failed or a program failed, 2 = bad call or file.
+"""
+import argparse
+import os
+import select
+import shlex
+import shutil
+import subprocess
+import sys
+import time
+
+AIR_START_S = 10    # real seconds the air may take to make its sockets
+NODE_END_S = 5      # real seconds a node gets to end by itself after the air ended
+NETWORK_ON = "[NET ]...network on"  # a node's word that it uses the PC's network
+
+
+class BadFile(Exception):
+    pass
+
+
+def read_test(path):
+    """The mesh test file as a dict; BadFile names the line that is wrong."""
+    test = {"layout": None, "until": None, "run": None, "args": {}, "input": {}, "expect": []}
+    with open(path, encoding="utf-8") as handle:
+        for number, raw in enumerate(handle, 1):
+            if not raw.strip() or raw.lstrip().startswith("#"):
+                continue
+            try:
+                words = shlex.split(raw)
+                key, rest = words[0], words[1:]
+                if key == "layout" and len(rest) == 1:
+                    test["layout"] = os.path.join(os.path.dirname(os.path.abspath(path)), rest[0])
+                elif key == "until" and len(rest) == 1:
+                    test["until"] = int(rest[0])
+                elif key == "run" and rest:
+                    test["run"] = rest
+                elif key == "args" and len(rest) >= 2:
+                    test["args"].setdefault(rest[0], []).extend(rest[1:])
+                elif key == "input" and len(rest) >= 2:
+                    line = raw.split(None, 2)[2].rstrip("\n")  # as written, quotes and all
+                    test["input"].setdefault(rest[0], []).append(line)
+                elif key == "expect" and len(rest) >= 3:
+                    at_least = rest[0].endswith("+")
+                    test["expect"].append((int(rest[0].rstrip("+")), at_least, rest[1], rest[2:]))
+                else:
+                    raise ValueError
+            except ValueError:
+                raise BadFile(f"{path}:{number}: not understood: {raw.strip()}") from None
+    for key in ("layout", "until", "run"):
+        if test[key] is None:
+            raise BadFile(f"{path}: no '{key}' line")
+    return test
+
+
+def run_once(test, air, run_dir, names, limit_s):
+    """One run in a new run_dir. Returns the list of failures (texts); empty = it ran."""
+    shutil.rmtree(run_dir, ignore_errors=True)
+    os.makedirs(run_dir)
+    failures = []
+    nodes = {}
+    with open(os.path.join(run_dir, "air.err"), "wb") as air_err:
+        air_proc = subprocess.Popen(
+            [air, "--layout", test["layout"], "--dir", run_dir, "--clock", "sim", "--until", str(test["until"])],
+            stdout=subprocess.PIPE, stderr=air_err, bufsize=0)  # unbuffered: _read_line looks at the pipe itself
+    try:
+        # The air prints "air ready ..." when its sockets are there, or ends with an error.
+        ready = _read_line(air_proc, AIR_START_S)
+        if not ready.startswith("air ready"):
+            return [f"the air did not start (see {run_dir}/air.err)"]
+        node_names = sorted(f[:-len(".radio")] for f in os.listdir(run_dir) if f.endswith(".radio"))
+        unknown = [n for n in list(test["args"]) + list(test["input"]) if n not in node_names]
+        if unknown:
+            return [f"args or input for {unknown[0]}: no such node in the layout"]
+        for name in node_names:
+            values = dict(names, dir=run_dir, node=name)
+            try:
+                command = [word.format(**values) for word in test["run"] + test["args"].get(name, [])]
+            except (KeyError, IndexError, ValueError) as error:
+                return [f"run line: unknown name {error}; give it with -D"]
+            os.makedirs(os.path.join(run_dir, name))
+            with open(os.path.join(run_dir, name + ".in"), "w", encoding="utf-8") as lines:
+                lines.writelines(line + "\n" for line in test["input"].get(name, []))
+            with open(os.path.join(run_dir, name + ".in"), "rb") as lines, \
+                    open(os.path.join(run_dir, name + ".out"), "wb") as out, \
+                    open(os.path.join(run_dir, name + ".err"), "wb") as err:
+                try:
+                    nodes[name] = subprocess.Popen(command, cwd=os.path.join(run_dir, name),
+                                                   stdin=lines, stdout=out, stderr=err)
+                except OSError as error:
+                    return [f"node {name}: cannot start {command[0]}: {error.strerror}"]
+        # Wait for the air; a node that ends while the air still runs ends the run at once.
+        deadline = time.monotonic() + limit_s
+        code, air_done = None, False
+        while code is None:
+            try:
+                code = air_proc.wait(timeout=0.5)
+            except subprocess.TimeoutExpired:
+                ended = [name for name, proc in nodes.items() if proc.poll() is not None]
+                # The air prints "air done" before it closes a socket, so a node that ended
+                # without that line on the air's output did not end because the run was over.
+                air_done = air_done or _read_line(air_proc, 0).startswith("air done")
+                if ended and not air_done:
+                    return [f"node {ended[0]} ended before the air (see {run_dir}/{ended[0]}.err)"]
+                if time.monotonic() > deadline:
+                    return [f"the air was not done after {limit_s} real seconds"]
+        if code != 0:
+            failures.append(f"the air ended with exit code {code} (see {run_dir}/air.err)")
+        return failures
+    finally:
+        if air_proc.poll() is None:
+            air_proc.terminate()
+        air_proc.wait()
+        air_proc.stdout.close()
+        # A node may end by itself when the air is gone; one that goes on is ended here.
+        deadline = time.monotonic() + NODE_END_S
+        for proc in nodes.values():
+            try:
+                proc.wait(timeout=max(0.0, deadline - time.monotonic()))
+            except subprocess.TimeoutExpired:
+                proc.terminate()
+                try:
+                    proc.wait(timeout=NODE_END_S)
+                except subprocess.TimeoutExpired:
+                    proc.kill()
+                    proc.wait()
+
+
+def _read_line(proc, limit_s):
+    """First stdout line of proc, '' if it ends or says nothing within limit_s."""
+    if select.select([proc.stdout], [], [], limit_s)[0]:
+        return proc.stdout.readline().decode("utf-8", "replace")
+    return ""
+
+
+def check_expectations(test, run_dir):
+    """One printed line per expect line. Returns the number that did not hold."""
+    failed = 0
+    for want, at_least, file_name, words in test["expect"]:
+        try:
+            with open(os.path.join(run_dir, file_name), encoding="utf-8", errors="replace") as handle:
+                found = sum(1 for line in handle if set(words) <= set(line.split()))
+        except OSError:
+            found = None
+        holds = found is not None and (found >= want if at_least else found == want)
+        failed += not holds
+        seen = "no such file" if found is None else f"found {found}"
+        print(f"{'ok  ' if holds else 'FAIL'} expect {want}{'+' if at_least else ''} {file_name} "
+              f"{' '.join(words)}   ({seen})")
+    return failed
+
+
+def nodes_on_the_network(run_dir):
+    """Names of the nodes whose X.err holds the line NETWORK_ON."""
+    names = []
+    for file_name in sorted(f for f in os.listdir(run_dir) if f.endswith(".err")):
+        with open(os.path.join(run_dir, file_name), encoding="utf-8", errors="replace") as handle:
+            if any(line.rstrip("\n") == NETWORK_ON for line in handle):
+                names.append(file_name[:-len(".err")])
+    return names
+
+
+def first_difference(first_dir, second_dir):
+    """Text naming the first line that differs in air.log or a node's output, or None."""
+    names = ["air.log"] + sorted(f for f in os.listdir(first_dir) if f.endswith(".out"))
+    for name in names:
+        try:
+            with open(os.path.join(first_dir, name), "rb") as a, open(os.path.join(second_dir, name), "rb") as b:
+                lines_a, lines_b = a.read().split(b"\n"), b.read().split(b"\n")
+        except OSError:
+            return f"{name}: missing in the second run"
+        if lines_a != lines_b:
+            number = next((i for i, (x, y) in enumerate(zip(lines_a, lines_b)) if x != y),
+                          min(len(lines_a), len(lines_b)))
+            return f"{name} line {number + 1}"
+    return None
+
+
+def main():
+    parser = argparse.ArgumentParser(description="Run a mesh test: one simulated air and its nodes.")
+    parser.add_argument("test", help="the mesh test file")
+    parser.add_argument("--dir", required=True, help="folder for the run (DIR/run is made new)")
+    parser.add_argument("-D", action="append", default=[], metavar="name=value",
+                        help="a {name} for the run line; {bin}/meshcom-air is the air unless -D air=PATH")
+    parser.add_argument("--replay", action="store_true", help="run twice and compare")
+    parser.add_argument("--limit", type=int, default=300, help="real seconds one run may take (default 300)")
+    args = parser.parse_args()
+    names = dict(item.split("=", 1) for item in args.D if "=" in item)
+    air = names.get("air") or os.path.join(names.get("bin", ""), "meshcom-air")
+    try:
+        test = read_test(args.test)
+    except (OSError, BadFile) as error:
+        print(error, file=sys.stderr)
+        return 2
+    if not os.path.isfile(air):
+        print(f"no air program at '{air}': give -D bin=DIR or -D air=PATH", file=sys.stderr)
+        return 2
+
+    base = os.path.abspath(args.dir)
+    run_dir, first_dir = os.path.join(base, "run"), os.path.join(base, "first")
+    bad = 0
+    for attempt in range(2 if args.replay else 1):
+        if attempt == 1:
+            shutil.rmtree(first_dir, ignore_errors=True)
+            os.rename(run_dir, first_dir)
+        started = time.monotonic()
+        failures = run_once(test, air, run_dir, names, args.limit)
+        print(f"run {attempt + 1}: {test['until'] / 1000:g} simulated seconds in "
+              f"{time.monotonic() - started:.1f} real seconds")
+        failures += [f"node {name} has the real network on (see {run_dir}/{name}.err)"
+                     for name in nodes_on_the_network(run_dir)]
+        for text in failures:
+            print(f"FAIL {text}")
+        bad += len(failures) + check_expectations(test, run_dir)
+    if args.replay:
+        where = first_difference(first_dir, run_dir)
+        print("ok   replay: both runs gave the same air.log and node output" if where is None
+              else f"FAIL replay: the two runs differ at {where}")
+        bad += where is not None
+    print("PASS" if not bad else f"FAIL ({bad})")
+    return 1 if bad else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -1,0 +1,11 @@
+# Five nodes in a line, N1 - N2 - N3 - N4 - N5; each hears only the next one on either side.
+seed 5
+node N1
+node N2 start=2470
+node N3 start=5280
+node N4 start=8430
+node N5 start=11920
+link N1 N2 rssi=-95 snr=5
+link N2 N3 rssi=-95 snr=5
+link N3 N4 rssi=-95 snr=5
+link N4 N5 rssi=-95 snr=5

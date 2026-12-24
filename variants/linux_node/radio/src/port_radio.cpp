@@ -1,0 +1,130 @@
+// Node side of the radio seam on Linux: where this node's air or bridge is (see ../SEAM.md).
+#include "port_radio.h"
+
+#include <arpa/inet.h>
+#include <cerrno>
+#include <csignal>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include <netinet/in.h>
+#include <string>
+#include <sys/socket.h>
+#include <sys/un.h>
+#include <unistd.h>
+
+#include "port.h"
+
+namespace {
+
+enum class Kind { None, Tcp, Unix };
+Kind        g_kind = Kind::None;
+sockaddr_in g_tcp;
+sockaddr_un g_unix;
+int         g_radio_fd = -1;    // the glue's socket of its newest connection to the air or bridge
+char        g_password[4097];   // their glue keeps a pointer to this from before main(); filled by port_radio_init()
+
+[[noreturn]] void refuse(const char* what) {
+    std::fprintf(stderr, "[RADIO] %s; not starting\n", what);
+    std::exit(64);
+}
+
+void readTarget(const std::string& a) {
+    if (a.rfind("unix:", 0) == 0) {
+        const std::string path = a.substr(5);
+        if (path.empty() || path.size() >= sizeof g_unix.sun_path) refuse("radio=unix:<path>: path empty or too long");
+        g_unix.sun_family = AF_UNIX;
+        std::strcpy(g_unix.sun_path, path.c_str());
+        g_kind = Kind::Unix;
+        return;
+    }
+    const size_t colon = a.rfind(':');
+    char* end = nullptr;
+    const long port = colon == std::string::npos ? 0 : std::strtol(a.c_str() + colon + 1, &end, 10);
+    g_tcp.sin_family = AF_INET;
+    if (a.rfind("tcp:", 0) != 0 || colon < 4 || inet_pton(AF_INET, a.substr(4, colon - 4).c_str(), &g_tcp.sin_addr) != 1 ||
+        end == a.c_str() + colon + 1 || *end != '\0' || port < 1 || port > 65535)
+        refuse("radio= must be unix:<path> or tcp:<ipv4>:<port>");
+    g_tcp.sin_port = htons(static_cast<uint16_t>(port));
+    g_kind = Kind::Tcp;
+}
+
+void readPassword(const char* file) {
+    FILE* f = std::fopen(file, "rb");
+    if (!f) refuse("cannot open radio_password_file");
+    size_t n = std::fread(g_password, 1, sizeof g_password, f);
+    const bool bad = std::ferror(f) != 0 || n == sizeof g_password;
+    std::fclose(f);
+    if (bad) refuse("radio_password_file is unreadable or larger than 4096 bytes");
+    // Same rule as the bridge: one trailing LF or CRLF is not part of the password.
+    if (n > 0 && g_password[n - 1] == '\n') n--;
+    if (n > 0 && g_password[n - 1] == '\r') n--;
+    g_password[n] = '\0';
+    // Their glue takes the password as a C string.
+    if (n == 0 || std::strlen(g_password) != n) refuse("radio_password_file is empty or holds a zero byte");
+}
+
+}  // namespace
+
+// Not read at first use: their setup takes the password's length before it calls anything of ours.
+extern "C" void port_radio_init(void) {
+    // Their glue sends without MSG_NOSIGNAL: an air or bridge that went away must not end the node.
+    std::signal(SIGPIPE, SIG_IGN);
+    const std::string target = port_conf("radio", "");
+    if (target.empty()) {
+        std::printf("[RADIO] no radio= given: this node has no radio\n");
+        std::fflush(stdout);   // the firmware's console writes past stdio: keep our line in its place
+        return;
+    }
+    readTarget(target);
+    const char* file = port_conf("radio_password_file", "");
+    if (*file) readPassword(file);
+    std::printf("[RADIO] air or bridge at %s, %s\n", target.c_str(), *file ? "with password" : "no password");
+    std::fflush(stdout);
+}
+
+const char* port_radio_password() { return g_password; }
+
+// Their glue asks "is the IP network up?" through a weak function that means Wi-Fi. A Linux process reaches
+// its air or bridge whenever the kernel does. Kept in THIS file on purpose: the linker takes this file for
+// port_radio_password(), and so this definition wins over their weak one.
+bool externalRadioNetworkReady(void* /*ctx*/) { return true; }
+
+// Every connect() of the program comes through here (linked with -Wl,--wrap=connect). Only the one to the
+// placeholder address of port_radio.h is changed: it goes to this node's air or bridge. The glue's socket
+// stays the glue's: for a Unix socket the new socket takes over its number.
+extern "C" int __real_connect(int fd, const sockaddr* addr, socklen_t len);
+extern "C" int __wrap_connect(int fd, const sockaddr* addr, socklen_t len) {
+    const sockaddr_in* in = reinterpret_cast<const sockaddr_in*>(addr);
+    if (!addr || len < sizeof(sockaddr_in) || in->sin_family != AF_INET ||
+        in->sin_port != htons(EXTERNAL_RADIO_PORT) || in->sin_addr.s_addr != inet_addr(EXTERNAL_RADIO_HOST))
+        return __real_connect(fd, addr, len);
+    if (g_kind == Kind::None) {
+        errno = ECONNREFUSED;
+        return -1;
+    }
+    g_radio_fd = fd;
+    if (g_kind == Kind::Tcp)
+        return __real_connect(fd, reinterpret_cast<const sockaddr*>(&g_tcp), sizeof g_tcp);
+    const int u = socket(AF_UNIX, SOCK_STREAM | SOCK_NONBLOCK, 0);
+    if (u < 0) return -1;
+    if (__real_connect(u, reinterpret_cast<const sockaddr*>(&g_unix), sizeof g_unix) < 0 || dup2(u, fd) < 0) {
+        const int e = errno;
+        close(u);
+        errno = e;
+        return -1;
+    }
+    close(u);
+    return 0;
+}
+
+// Every send() of the program comes through here (linked with -Wl,--wrap=send). After the glue wrote to the
+// air, the core tells the air's clock before this node's time moves: the air reads a request at the time
+// the node made it (clock rule at the top of port/air/src/main.cpp). The glue closes its socket without
+// telling us; a later socket of the program with the same number costs one clock message more, no harm.
+extern "C" ssize_t __real_send(int fd, const void* buf, size_t len, int flags);
+extern "C" ssize_t __wrap_send(int fd, const void* buf, size_t len, int flags) {
+    const ssize_t n = __real_send(fd, buf, len, flags);
+    if (n > 0 && fd == g_radio_fd) port_clock_radio_wrote();
+    return n;
+}
