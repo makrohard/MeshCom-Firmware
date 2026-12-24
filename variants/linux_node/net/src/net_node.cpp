@@ -8,6 +8,7 @@
 #include <errno.h>
 #include <netinet/in.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 extern "C" int __real_bind(int fd, const struct sockaddr *addr, socklen_t len);
@@ -36,6 +37,10 @@ int net_node_off(void)
         // Both lines are matched whole by checks/net.py and by the mesh runner (tools/run_mesh.py), which
         // fails a replay whose node says "on".
         fprintf(stderr, "[NET ]...network %s\n", off ? "off" : "on");
+        // While the C library waits for a name server the whole node waits, by default 5 s and once
+        // more per name. One second, once, unless the user set RES_OPTIONS. The library reads it at
+        // its first lookup, and net_node_lookup() comes through here before that.
+        setenv("RES_OPTIONS", "timeout:1 attempts:1", 0);
     }
     return off;
 }

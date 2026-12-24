@@ -1,15 +1,18 @@
 """Proofs of the net part on the built node: each node listens on its own address and ports and says so
-when a place is taken, an early-closing browser cannot end it, one that reads nothing does not hold it, and
-one line says whether its network is on.
+when a place is taken, an early-closing browser cannot end it, one that reads nothing does not hold it, a silent
+name server holds it for seconds only, and one line says whether its network is on.
 What needs no whole node is a unit check: test/test_softnode_net and test/test_softnode_net_off.
 """
 import http.client
+import os
 import re
 import signal
 import socket
 import subprocess
+import sys
 import time
 import unittest
+import unittest.mock
 from pathlib import Path
 
 from page import READY, fetch, net_lines, say
@@ -17,6 +20,7 @@ from page import READY, fetch, net_lines, say
 import softnode
 
 EXTERNAL_UDP = 1799  # MeshCom's port for messages to and from a program beside the node
+NAME_SERVER = "127.0.0.1"  # whom the C library asks for a name inside in_own_namespace()
 MAIN_PAGE = "/"  # about 25 kB; of MeshCom's pages and scripts none measured larger
 
 
@@ -30,6 +34,27 @@ def internet_sockets(pid):
     listed = subprocess.run(["ss", "-Hantup"], capture_output=True, text=True, check=True).stdout
     return sorted(f"{words[0]} {words[4]}" for words in map(str.split, listed.splitlines())
                   if f"pid={pid}," in words[-1])
+
+
+def in_own_namespace(case):
+    """Lets a test run in a user, mount and network namespace of its own: no root, nothing of the PC is
+    changed. False in the test as it was started: that one has run itself again inside the namespace and
+    has taken over the result. True inside: there is no network but an own loopback, and the C library
+    asks NAME_SERVER for a name, where nobody listens unless the test does."""
+    if not os.environ.get("SOFTNODE_NAMESPACE"):
+        inside = subprocess.run(
+            ["unshare", "-rmn", sys.executable, __file__, case.id().split(".", 1)[1]],
+            env=dict(os.environ, SOFTNODE_NAMESPACE="1"), capture_output=True, text=True)
+        case.assertEqual(inside.returncode, 0, "not green in its own namespace (unshare -rmn; user "
+                         f"namespaces may be switched off on this PC):\n{inside.stdout}{inside.stderr}")
+        return False
+    (case.work / "resolv.conf").write_text(f"nameserver {NAME_SERVER}\n")
+    (case.work / "nsswitch.conf").write_text("hosts: files dns\n")
+    for command in (["ip", "link", "set", "lo", "up"],
+                    ["mount", "--bind", case.work / "resolv.conf", "/etc/resolv.conf"],
+                    ["mount", "--bind", case.work / "nsswitch.conf", "/etc/nsswitch.conf"]):
+        subprocess.run(command, check=True)
+    return True
 
 
 class Net(softnode.Case):
@@ -127,6 +152,34 @@ class Net(softnode.Case):
         with self.assertRaises(BlockingIOError, msg="a replay node sent to the listener"):
             listener.recvfrom(2000)
 
+
+    @unittest.skipUnless(softnode.FULL, "full set only: waits of about a minute")
+    def test_a_silent_name_server_holds_the_node_for_seconds_only(self):
+        # A node with a call sign, a WiFi name and the web server on looks up MeshCom's server and the
+        # time server. It asks the PC's resolver, and while that waits for a name server the whole node
+        # waits. The net part limits the resolver's wait unless the user set one (RES_OPTIONS,
+        # net_node.cpp). Here the name server takes the node's question and never answers; from that
+        # moment a console line is timed.
+        if not in_own_namespace(self):
+            return
+        waited = {}
+        for name, environment in (("limit", {}), ("users", {"RES_OPTIONS": "timeout:5 attempts:2"})):
+            with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as server:
+                server.bind((NAME_SERVER, 53))
+                server.settimeout(60)
+                with unittest.mock.patch.dict(os.environ, environment):
+                    node = self.node(name, softnode.address(1), softnode.free_port())
+                # MeshCom restarts the node by itself after the WiFi settings; then it asks.
+                say(self, node, name, "--setcall XX1AAA-1", "--setssid linux", "--setpwd linux", "--webserver on")
+                server.recvfrom(512)
+                asked = time.monotonic()
+                say(self, node, name, seconds=60)
+                waited[name] = time.monotonic() - asked
+                node.kill()
+                node.wait()
+        self.assertLess(waited["limit"], 6, "a silent name server holds the node too long")
+        # Control: the user's own, longer limit is kept, and with it this check fails.
+        self.assertGreater(waited["users"], 6, "control: the user's RES_OPTIONS did not count")
 
     @unittest.skipUnless(softnode.FULL, "full set only")
     def test_a_browser_that_reads_nothing_does_not_hold_the_node(self):

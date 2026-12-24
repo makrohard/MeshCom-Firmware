@@ -33,7 +33,9 @@ uint16_t net_node_port(uint16_t port);
 // 1 = the node is kept offline (net_off=1, or a simulated clock without net_off=0).
 int net_node_off(void);
 // IPv4 address of a host name through the PC's resolver, network byte order; 0 = not found.
-// While it waits the whole node waits, as the board's main loop does.
+// While it waits the whole node waits, as the board's main loop does. For a name server that does not
+// answer that is one second per name server (RES_OPTIONS "timeout:1 attempts:1", set here unless the
+// user set one).
 uint32_t net_node_lookup(const char *host);
 #ifdef __cplusplus
 }
