@@ -17,6 +17,9 @@ know. So every line has one strict reader:
   args A --seed=101              more arguments for one node
   input A --setcall XX0XX-1      one line for that node's standard input (its console); the
                                  node finds all its input lines waiting when it starts
+  input A @60000 --mheard        the same, with a time: the node gives that line to its
+                                 console at that simulated millisecond of the air's clock;
+                                 a node's lines keep their order, the lines behind it wait too
   expect 1 air.log RX B from=A   that many lines of that file in the run folder hold all
   expect 0 air.log RX C from=A   these words (whole words, any order); "2+" = at least 2
 
@@ -36,6 +39,7 @@ Exit code: 0 = all held, 1 = a check failed or a program failed, 2 = bad call or
 """
 import argparse
 import os
+import re
 import select
 import shlex
 import shutil
@@ -48,6 +52,7 @@ NODE_END_S = 5      # real seconds a node gets to end by itself after the air en
 NETWORK_ON = "[NET ]...network on"  # a node's word that it uses the PC's network
 # First words of the runner's lines in a mesh file; the air skips these lines (kRunnerWords, air/src/layout.cpp).
 WORDS = ("until", "run", "args", "input", "expect")
+TIMED = re.compile(r"@[0-9]+")  # first word of an input line that has a time
 
 
 class BadFile(Exception):
@@ -71,6 +76,8 @@ def read_test(path):
                 elif key == "args" and len(rest) >= 2:
                     test["args"].setdefault(rest[0], []).extend(rest[1:])
                 elif key == "input" and len(rest) >= 2:
+                    if rest[1].startswith("@") and not (TIMED.fullmatch(rest[1]) and len(rest) >= 3):
+                        raise ValueError  # a time is @ and a whole number, and a text follows it
                     line = raw.split(None, 2)[2].rstrip("\n")  # as written, quotes and all
                     test["input"].setdefault(rest[0], []).append(line)
                 elif key == "expect" and len(rest) >= 3:

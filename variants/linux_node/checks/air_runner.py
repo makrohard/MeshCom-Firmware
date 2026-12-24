@@ -52,6 +52,8 @@ class Runner(softnode.Case):
             ("link A B rssi=-90 snr=8", "link A C rssi=-90 snr=8", "air", "link names the unknown node C"),
             ("node B start=7300", "node B start=soon", "air", "node wants"),
             ("until 300000", "until soon", "runner", "not understood"),
+            ("input A --setinfo on", "input A @soon --setinfo on", "runner", "not understood"),
+            ("input A --setinfo on", "input A @60000", "runner", "not understood"),
         )
         for good, bad, who, words in wrong:
             with self.subTest(bad):
