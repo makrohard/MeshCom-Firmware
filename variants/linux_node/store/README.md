@@ -1,4 +1,4 @@
-# port/store: the saved settings of one node
+# store: the saved settings of one node
 
 MeshCom keeps everything it saves in `Preferences` (NVS on the board). At the pin the headless firmware
 uses no file system at all: SPIFFS and SD appear only for the T-Deck boards. So this part is `Preferences.h`
@@ -37,22 +37,27 @@ A person or LHPC can read and write these files while the node is stopped.
 - Stricter than NVS: a namespace name is a file name (letters, digits, `_`, `-`), a key has no space or
   control character. The firmware's names all fit.
 - Different: on the board each put is committed at once, here at `end()`. At the pin every `begin()` of the
-  firmware has its `end()` in the same function, so nothing stays open; check that again at every move of
-  the firmware pin. No size limit: the disk is the limit (see STUBS.md for the storage figures).
+  firmware has its `end()` in the same function, so nothing stays open; `checks/prefs_pairs.py` looks at
+  that in every check run. No size limit: the disk is the limit (see STUBS.md for the storage figures).
 - The node stands still during a save: no other task runs, simulated time does not move. Measured on this
   PC (btrfs on RAID 1): 0.1 to 0.3 s per save. The firmware saves on settings changes and counters, not per
   message.
 - Two nodes on one folder are not handled here: the folder's lock belongs to the core.
 
 ## Proof
-`cmake -S port/store -B <build> && cmake --build <build> && (cd <build> && ctest)` runs
-`test/run_test_store.sh` (about 40 s, 27 checks, each with a control or a control of its own):
-restart, same values write nothing, cut before the save, 100 rounds of `kill -9` during saves (the file
-always reads and holds one generation, never an older one), refused files, interface cases before and
-after a restart.
+`tools/check quick` runs all three:
+- `test/test_softnode_store` (one program of `pio test -e native_softnode`, 11 checks, about 40 s): the
+  store without the firmware. Restart, same values write nothing, cut before the save, 100 rounds of
+  `kill -9` and 20 of SIGTERM during saves (the file always reads and holds one generation, never an older
+  one), refused files, a failed save, the interface cases before and after a restart, the same on a folder
+  in memory.
+- `checks/store.py` (5 checks, about 30 s): the same inside the built node. The firmware's `--setcall`
+  reaches `Credentials.txt` and survives a hard stop, an edited file is used, a file with a few keys is
+  used, a second folder has its own settings, a damaged file stops the node at the firmware's first read of
+  its settings and stays untouched. The firmware prints its answer before it saves: a cut between the two
+  keeps the old settings, complete.
+- `checks/prefs_pairs.py` (about 4 s): in the sources the node is built from, every `begin()` has its
+  `end()` in the same function.
 
-In the joined build `test/run_node_store.sh <meshcom-node> <work dir>` checks the same inside the real node
-(13 checks, about 40 s): the firmware's `--setcall` reaches `Credentials.txt` and survives a hard stop, an
-edited file is used, a second folder has its own settings, a damaged file stops the node at the firmware's
-first read of its settings and stays untouched. The firmware prints its answer before it saves: a cut
-between the two keeps the old settings, complete.
+A kill is not a pulled plug: that the file itself is synced before the rename shows only on a PC that
+loses power.
