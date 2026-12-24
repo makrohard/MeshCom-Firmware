@@ -77,7 +77,9 @@ class Limit(unittest.TestCase):
             self.assertIs(signal.getsignal(signal.SIGTERM), mine, "after a program the handler is not what it was")
 
     def test_a_check_ended_by_a_signal_takes_its_running_program_and_what_that_started_along(self):
-        check_alone = ("import sys; from pathlib import Path; sys.path.insert(0, sys.argv[1]);"
+        # The check alone starts from the default: under nohup this test's own SIGHUP is ignored, and so its child's.
+        check_alone = ("import signal, sys; from pathlib import Path; sys.path.insert(0, sys.argv[1]);"
+                       "signal.signal(signal.SIGHUP, signal.SIG_DFL);"
                        "from check_rules import check; check.Run(Path(sys.argv[2]))"
                        ".command('hangs', ['sh', '-c', 'sleep 60 & wait'], cwd=sys.argv[2], limit=60)")
         for number in (signal.SIGTERM, signal.SIGHUP):
