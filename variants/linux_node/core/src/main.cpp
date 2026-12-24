@@ -1,13 +1,25 @@
 // A MeshCom node as a Linux program: the node's settings, then Arduino's setup() once and loop() forever.
 #include "Arduino.h"
+#include "esp_system.h"
 
 // A part that must read its settings before setup() runs brings this function; without it nothing is called.
 extern "C" void port_radio_init(void) __attribute__((weak));
+
+// millis() has 32 bits as on the board and starts again at 0 after 49.7 days. The firmware keeps such
+// values in `unsigned long`, 64 bits here, and would see a jump that no board sees the same way. So the
+// node restarts one hour before, through the firmware's own restart. Until then the task only sleeps.
+static void restart_before_the_wrap(void *) {
+    const uint64_t at_us = ((1ULL << 32) - 3600 * 1000) * 1000, now_us = port_peek_us();
+    if (now_us < at_us) port_sleep_us(at_us - now_us);
+    fprintf(stderr, "node: restart before the 32-bit clock wrap\n");
+    esp_restart();
+}
 
 int main(int argc, char **argv) {
     port_init(argc, argv);
     if (port_radio_init) port_radio_init();
     port_sched_start("loopTask");
+    port_task_create(restart_before_the_wrap, nullptr, "wrap", 1);
     // A pass of loop() costs the node this much time. On a board the loop runs flat out; here the step
     // keeps a real node off the CPU and gives a simulated node a fixed pace.
     uint64_t step_us = (uint64_t)port_conf_int("loop_step_us", 1000);

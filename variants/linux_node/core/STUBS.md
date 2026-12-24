@@ -15,7 +15,8 @@ MeshCom that uses one more name fails the build with that name; the answer is on
   `serial1=<path>` / `serial2=<path>`; a real line is set to raw bytes at the firmware's speed and is
   written to as well, a FIFO or file is only read.
 - GPS: with the PC's clock, from a live feed on `serial1=<path>` (as `gpspipe -r > fifo` gives it).
-- `ESP.restart()`, `esp_restart()`: the program starts again with the same arguments; shutdown handlers run first.
+- `ESP.restart()`, `esp_restart()`: shutdown handlers run, then the program starts again with the same
+  arguments and its clock at 0 (a `--clock_start_ms` is not handed on).
 - The hardware address: made once from the seed, kept in `<folder>/mac`.
 
 ## Different from the board
@@ -28,6 +29,10 @@ MeshCom that uses one more name fails the build with that name; the answer is on
   `loop_step_us` (1000). Cost: none for a user (`--clock=real` is the PC's clock).
 - Deep sleep: the node waits for the timer and starts again; without a timer it ends (exit 0). Light sleep:
   a plain wait. Wake-up by a pin does not exist.
+- `millis()` has 32 bits as on the board, but the firmware keeps such values in `unsigned long`, 64 bits
+  here. So one hour before `millis()` would start again at 0 (after 49.7 days) the node writes
+  `node: restart before the 32-bit clock wrap` and restarts through the firmware's own restart. Cost: a
+  restart about every 49.7 days that a board does not make.
 - Reset reason: always "power on". Cost: the firmware's crash and brown-out notes after a restart never show.
 - `vTaskDelete` of another task takes it out of the schedule; its thread stays parked until the node ends.
 - GPS from a recording: a recording that lies whole in a file gave no fix, neither with the PC's clock (300

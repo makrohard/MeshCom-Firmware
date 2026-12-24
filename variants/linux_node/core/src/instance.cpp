@@ -14,6 +14,7 @@
 #include <sys/random.h>
 #include <sys/stat.h>
 #include <unistd.h>
+#include <vector>
 
 extern "C" void port_clock_setup(int sim, int64_t epoch_us, uint64_t read_cost_us, uint64_t start_us);
 extern "C" void port_clock_client_start(const char *unix_path);
@@ -158,7 +159,14 @@ void port_restart(void) {
     // A board restart drops every connection. Here the new program would inherit the open sockets and
     // files and could not listen on its own ports again: close all but stdin, stdout and stderr.
     close_range(3, ~0U, 0);
-    execv("/proc/self/exe", g_argv);
+    // Node time starts at 0 after a restart, as on a board: a start value gets a last argument that
+    // sets it to 0. The last argument wins, over node.conf too.
+    std::vector<char *> argv;
+    for (char **a = g_argv; *a; a++) argv.push_back(*a);
+    static char start_at_0[] = "--clock_start_ms=0";
+    if (port_conf_int("clock_start_ms", 0) != 0) argv.push_back(start_at_0);
+    argv.push_back(nullptr);
+    execv("/proc/self/exe", argv.data());
     perror("node: restart");
     _exit(71);
 }

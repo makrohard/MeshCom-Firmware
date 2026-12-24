@@ -27,7 +27,7 @@ const char *port_conf(const char *key, const char *dflt);
 long port_conf_int(const char *key, long dflt);
 const char *port_dir(void);                 /* the node's folder, exists after port_init() */
 void port_mac(uint8_t mac[6]);              /* the node's hardware address: made once, kept in <dir>/mac */
-void port_restart(void);                    /* ESP.restart(): start the same program again, same arguments */
+void port_restart(void);                    /* ESP.restart(): the same program again, same arguments, clock at 0 */
 
 /* ---- the one clock --------------------------------------------------------------------------- */
 /* Microseconds since the node started, plus --clock_start_ms. --clock=real follows the PC; --clock=sim

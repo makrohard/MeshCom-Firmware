@@ -1,5 +1,5 @@
-"""Proofs of the core on the built node: every node needs its own folder, a folder takes one node, and
-console lines with a time reach the firmware."""
+"""Proofs of the core on the built node: every node needs its own folder, a folder takes one node,
+console lines with a time reach the firmware, and the node restarts before its 32-bit clock is full."""
 import subprocess
 import unittest
 
@@ -72,6 +72,43 @@ class ConsoleFromAFile(softnode.Case):
         self.assertEqual(said.count(READY), 2, "the node starts once, and once more after --setcall")
         self.assertEqual(said.count("DATE: 2000.01.01 "), 1, "the held --pos line is read once")
         self.assertIn("DATE: 2000.01.01 00:00:20", said, "and at its time")
+
+
+class RestartBeforeTheWrap(softnode.Case):
+    """One hour before millis() would start again at 0 the node restarts itself (core/src/main.cpp).
+    --clock_start_ms puts a node close to that time; the firmware's ready line shows its millis()."""
+    RESTART_MS = 2**32 - 3600 * 1000
+    RESTARTS = "node: restart before the 32-bit clock wrap"
+
+    def ready_ms(self, name, count):
+        line = self.wait_line(f"{name}.out", READY, 60, count)
+        self.assertIsNotNone(line, f"{name}: no ready line number {count}")
+        return int(line.split(";")[3])
+
+    def test_a_node_ten_seconds_before_that_time_restarts_once_and_its_clock_starts_at_0(self):
+        start = self.RESTART_MS - 10000
+        # The start value comes from an argument or from node.conf; the restarted node gets neither.
+        (self.work / "conf").mkdir()
+        (self.work / "conf/node.conf").write_text(f"clock_start_ms={start}\n")
+        nodes = {"argument": self.start("argument", "--net_off=1", f"--clock_start_ms={start}"),
+                 "conf": self.start("conf", "--net_off=1")}
+        for name, node in nodes.items():
+            with self.subTest(name):
+                ready = self.ready_ms(name, 1)
+                if ready >= start:  # the usual order; on a slow PC the restart comes before the node is ready
+                    ready = self.ready_ms(name, 2)
+                self.assertLess(ready, 60000, "after the restart the node's time starts at 0, not at the start value")
+                self.assertEqual((self.work / f"{name}.err").read_text().count(self.RESTARTS), 1)
+                node.stdin.write(b"--info\n")
+                node.stdin.flush()
+                self.assertIsNotNone(self.wait_line(f"{name}.out", "Call: <", 20), "the restarted node answers")
+
+    def test_a_node_an_hour_earlier_does_not_restart(self):
+        start = self.RESTART_MS - 3600 * 1000 - 10000
+        self.start("node", "--net_off=1", f"--clock_start_ms={start}")
+        self.assertGreaterEqual(self.ready_ms("node", 1), start)
+        self.assertIsNone(self.wait_line("node.err", self.RESTARTS, 15))
+        self.assertIsNone(self.wait_line("node.out", READY, 0, count=2))
 
 
 if __name__ == "__main__":

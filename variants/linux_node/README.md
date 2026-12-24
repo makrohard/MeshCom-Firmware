@@ -22,7 +22,7 @@ One node is one process with its own folder; a second node needs a second folder
 `--hang_s=<n>` (default 60, 0 = off; real clock only): a node whose running task has not let go for n
 seconds in a row writes `node: task <name> has not let go for <n> s` and ends with exit 70.
 `--clock_start_ms=<n>` (default 0): the node's clock starts at n milliseconds, not at 0. It is there for
-the checks.
+the checks; a node that restarts starts at 0 again.
 
 The console is the node's standard input and output. A console line `@<ms> <text>` (a whole number, one
 blank) is held until the node's clock shows `<ms>` milliseconds; then the firmware reads `<text>` as if it
