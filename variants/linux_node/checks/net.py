@@ -43,7 +43,8 @@ def in_own_namespace(case):
     asks NAME_SERVER for a name, where nobody listens unless the test does."""
     if not os.environ.get("SOFTNODE_NAMESPACE"):
         inside = subprocess.run(
-            ["unshare", "-rmn", sys.executable, __file__, case.id().split(".", 1)[1]],
+            ["unshare", "-rmn", sys.executable, sys.modules[type(case).__module__].__file__,
+             case.id().split(".", 1)[1]],
             env=dict(os.environ, SOFTNODE_NAMESPACE="1"), capture_output=True, text=True)
         case.assertEqual(inside.returncode, 0, "not green in its own namespace (unshare -rmn; user "
                          f"namespaces may be switched off on this PC):\n{inside.stdout}{inside.stderr}")

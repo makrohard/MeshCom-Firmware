@@ -1,0 +1,178 @@
+"""Proof of the gateway part on the built node, with every server a stand-in inside this test: MeshCom's
+server (UDP), a time server (NTP), an APRS-IS server and the name server that names them. The test runs in a
+network namespace of its own (net.py), which has a loopback and nothing else: whatever a node does here, no
+packet reaches a real server.
+"""
+import socket
+import struct
+import threading
+import time
+import unittest
+
+from net import NAME_SERVER, in_own_namespace
+from page import PASSWORD, READY, fetch, login, say
+
+import softnode
+
+NAMES = {"meshcom.oevsv.at", "pool.ntp.org"}  # MeshCom's server and time server of its default country row
+NTP_TO_UNIX = 2208988800  # NTP counts seconds from 1900
+DATA_HEAD = 36  # a node's DATA datagram: this head, then the frame; the server passes it on as GATE + frame
+TELE = b'{"type":"tele","temp":21.5,"hum":55,"press":1013.2}'  # MeshCom's external UDP: values for a report
+
+
+def until(case, sign, seconds, why):
+    """Waits until sign() is true, never for a fixed time; fails with `why` after `seconds`."""
+    end = time.monotonic() + seconds
+    while not sign():
+        case.assertLess(time.monotonic(), end, why)
+        time.sleep(0.1)
+
+
+class StandIns:
+    """The servers of the proof on one address. Each keeps what it gets; `relay` and `ntp` switch an answer on or
+    off. The time server says nothing at first, then always `day`."""
+
+    def __init__(self, case, address, day):
+        self.address, self.day, self.relay, self.ntp = address, day, True, False
+        self.names, self.server, self.aprs, self.radio = set(), [], bytearray(), bytearray()
+        self.nodes = set()
+        for where, answer in (((NAME_SERVER, 53), self.name), ((address, 1990), self.meshcom),
+                              ((address, 123), self.time)):
+            udp = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+            case.addCleanup(udp.close)
+            udp.bind(where)
+            threading.Thread(target=self.datagrams, args=(udp, answer), daemon=True).start()
+        for port, kept, banner in ((14580, self.aprs, b"# stand-in\r\n"), (0, self.radio, b"")):
+            listener = socket.create_server((address, port))
+            case.addCleanup(listener.close)
+            threading.Thread(target=self.connections, args=(listener, kept, banner), daemon=True).start()
+        self.radio_port = listener.getsockname()[1]
+
+    @staticmethod
+    def datagrams(udp, answer):
+        while True:
+            try:
+                answer(udp, *udp.recvfrom(2000))
+            except OSError:  # the test is over
+                return
+
+    @staticmethod
+    def connections(listener, kept, banner):
+        """Keeps what comes. With a banner it speaks as an APRS-IS server: first, and again after the login
+        line; MeshCom's client waits for both. The radio's listener says nothing."""
+        def read(connection):
+            try:
+                with connection:
+                    connection.sendall(banner)
+                    while data := connection.recv(2000):
+                        kept.extend(data)
+                        if banner and data.startswith(b"user "):
+                            connection.sendall(b"# logresp XX1AAA-13 verified, server STAND-IN\r\n")
+            except OSError:  # the node was ended
+                pass
+        while True:
+            try:
+                threading.Thread(target=read, args=(listener.accept()[0],), daemon=True).start()
+            except OSError:
+                return
+
+    def name(self, udp, question, sender):
+        """Every question for an address gets the stand-ins' own; the names asked are kept."""
+        end, labels = 12, []
+        while question[end]:
+            labels.append(question[end + 1:end + 1 + question[end]].decode())
+            end += 1 + question[end]
+        self.names.add(".".join(labels))
+        address = struct.unpack(">H", question[end + 1:end + 3])[0] == 1
+        udp.sendto(question[:2] + b"\x81\x80" + question[4:6] + (b"\0\1" if address else b"\0\0") + bytes(4)
+                   + question[12:end + 5]
+                   + (b"\xc0\x0c\0\1\0\1\0\0\0\x3c\0\4" + socket.inet_aton(self.address) if address else b""), sender)
+
+    def meshcom(self, udp, data, sender):
+        self.nodes.add(sender)
+        self.server.append(data)
+        if data.startswith(b"DATA") and self.relay:
+            for node in self.nodes - {sender}:
+                udp.sendto(b"GATE" + data[DATA_HEAD:], node)
+
+    def time(self, udp, question, sender):
+        stamp = struct.pack(">II", self.day + NTP_TO_UNIX, 0)
+        if self.ntp:
+            udp.sendto(b"\x24\x01\x06\xec" + bytes(8) + b"LOCL" + stamp + question[40:48] + stamp + stamp, sender)
+
+
+class Gateway(softnode.Case):
+    def test_two_gateway_nodes_talk_to_stand_ins_only(self):
+        if not in_own_namespace(self):
+            return
+        a, b, web = softnode.address(1), softnode.address(2), softnode.free_port()
+        # The time server's answer: noon UTC two days ahead, so its date is neither the PC's nor moved by a
+        # time zone or a slow run.
+        day = (int(time.time()) // 86400 + 2) * 86400 + 43200
+        servers = StandIns(self, softnode.address(9), day)
+        s = servers.address
+        # A has a radio on TCP (a listener that says nothing) and reports weather to APRS-IS; B has no radio.
+        nodes = {"A": self.start("A", f"--net_addr={a}", f"--net_port_80={web}",
+                                 f"--radio=tcp:{s}:{servers.radio_port}"),
+                 "B": self.start("B", f"--net_addr={b}", f"--net_port_80={web}")}
+        for name, call in (("A", "XX1AAA-1"), ("B", "XX1BBB-2")):
+            self.assertTrue(self.wait_line(f"{name}.out", READY, 30), f"node {name} did not start")
+            say(self, nodes[name], name, f"--setcall {call}", "--gateway on", f"--webpwd {PASSWORD}",
+                "--setssid linux", "--setpwd linux", "--webserver on")
+        say(self, nodes["A"], "A", f"--aprsis server {s}", "--aprsis pass 12345", "--aprswxcall XX1AAA-13",
+            "--aprswx on", "--setlat 48.2", "--setlon 16.3", f"--extudpip {s}", "--extudp on")
+        for name in nodes:  # MeshCom restarts the node by itself after the WiFi settings
+            self.assertTrue(self.wait_line(f"{name}.out", READY, 60, count=2), f"node {name} did not restart")
+
+        # G4: the node's date is the time server's. Control first: while the time server says nothing the
+        # node says so and shows another date; MeshCom asks again by itself, and then gets its answer.
+        date = time.strftime("%Y-%m-%d", time.gmtime(day))
+        self.assertTrue(self.wait_line("B.out", "[NTP];timeout", 30), "control: no word about a silent time server")
+        self.assertNotIn(date, fetch(b, web, "/")[1], "control: B shows the time server's date before its answer")
+        servers.ntp = True
+        said = self.wait_line("B.out", "[NTP];ok;epoch;", 90)
+        self.assertTrue(said, "B got no time")
+        self.assertLess(abs(int(said.split(";")[3]) - day), 60)
+        self.assertIn(date, fetch(b, web, "/")[1], "B's page does not show the time server's date")
+
+        def at_server(kind, text):
+            return any(d.startswith(kind) and text in d for d in servers.server)
+
+        # G1, G2: the names are asked here, and each node reports to the server found under its name.
+        until(self, lambda: at_server(b"KEEP", b"XX1AAA-1") and at_server(b"KEEP", b"XX1BBB-2"), 60,
+              "the server stand-in did not get both nodes' KEEP")
+        self.assertEqual(servers.names, NAMES)
+
+        # G3: B shows a message of A that the server passed on. B has no radio, so the server is the only
+        # way. Control: a message the server got and kept is not on the same page.
+        servers.relay = False
+        say(self, nodes["A"], "A", "::gateway proof kept")
+        until(self, lambda: at_server(b"DATA", b"XX1AAA-1>*:gateway proof kept"), 20,
+              "A's first message did not reach the server")
+        servers.relay = True
+        say(self, nodes["A"], "A", "::gateway proof passed on")
+        session = login(b, web, PASSWORD)[1]
+        page = [""]
+
+        def passed_on():
+            page[0] = fetch(b, web, "/?page=messages", session)[1]
+            return "gateway proof passed on" in page[0]
+        until(self, passed_on, 20, "B's message page does not show the message the server passed on")
+        self.assertNotIn("gateway proof kept", page[0], "control: B shows a message the server kept")
+
+        # G5: A's weather report goes to APRS-IS, a second outward connection beside the radio's. The values
+        # come as from a program beside the node; the datagram is sent until the node says it took one.
+        beside = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        self.addCleanup(beside.close)
+        beside.bind((s, 1799))
+        until(self, lambda: beside.sendto(TELE, (a, 1799)) and self.wait_line("A.out", "[EXT] tele accepted", 1),
+              30, "A did not take the weather values")
+        say(self, nodes["A"], "A", "--sendaprswx")
+        until(self, lambda: b"user XX1AAA-13 pass 12345" in servers.aprs and b"XX1AAA-13>APRS" in servers.aprs, 30,
+              "the APRS-IS stand-in did not get A's login and report")
+        self.assertNotIn(b"user ", servers.radio, "the APRS-IS login went to the radio's listener")
+        self.assertTrue(servers.radio.startswith(b"XR"), "control: A never reached its radio listener")
+
+
+if __name__ == "__main__":
+    unittest.main()
