@@ -9,7 +9,7 @@ source; node, air and unit checks build in MeshCom's own way; the framework file
 the patches of MeshCom's board builds; the proofs on the built node (the moved scripts of the prototype
 and every checks/*.py); and at the end MeshCom's checkout is unchanged but for our paths.
 full, on every move of the pin: quick, then one of MeshCom's own board environments still builds with
-our folder in its tree, and with --bridge the node against the real bridge.
+our folder in its tree, and the node runs against the real bridge (`full` fails without --bridge).
 
 DIR (default ~/.cache/meshcom-softnode) gets DIR/firmware, a clone of MeshCom at the commit the file PIN
 names, taken from REPO (default: the address in PIN; a local clone saves the download), and one folder
@@ -100,6 +100,11 @@ def overlay(repo, firmware, files):
         shutil.copy2(repo / name, firmware / name)
 
 
+def end_check(number, frame):
+    """What SIGTERM and SIGHUP do while a check program runs: end the check as Ctrl-C does, by an exception."""
+    sys.exit(128 + number)
+
+
 class Run:
     def __init__(self, work):
         self.work, self.failed = work, 0
@@ -114,8 +119,11 @@ class Run:
 
     def command(self, name, command, cwd=None, env=None, limit=LIMIT):
         """A check that is a program: good when it ends with 0 within `limit` seconds; its output goes to
-        DIR/<name>.log. A program over its limit is stopped with everything it started."""
+        DIR/<name>.log. A program over its limit is stopped with everything it started; so is the running
+        program when the check itself is ended by Ctrl-C, SIGTERM or SIGHUP (`timeout`, `kill`, a cancelled
+        job, a closed terminal): it runs in a session of its own and would stay behind."""
         log = self.work / (name.replace(" ", "-") + ".log")
+        before = {number: signal.signal(number, end_check) for number in (signal.SIGTERM, signal.SIGHUP)}
         with open(log, "w") as out:
             child = subprocess.Popen([str(word) for word in command], cwd=cwd, stdout=out, env=env,
                                      stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, start_new_session=True)
@@ -127,6 +135,8 @@ class Run:
                 if not isinstance(stop, subprocess.TimeoutExpired):
                     raise
                 end = f"no end after {limit} s, stopped"
+        for number, handler in before.items():
+            signal.signal(number, handler)
         return self.step(name, [] if end == "exit 0" else [f"{end}, see {log}"])
 
 

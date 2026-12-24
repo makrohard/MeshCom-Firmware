@@ -7,6 +7,7 @@ import importlib.machinery
 import importlib.util
 import io
 import os
+import signal
 import subprocess
 import sys
 import tempfile
@@ -50,7 +51,17 @@ class FrameworkCopies(unittest.TestCase):
             self.assertEqual(check.unpatched_copies(Path(folder)), ["WiFiUdp.cpp"])
 
 
+def running_in(folder):
+    return [p.name for p in Path("/proc").glob("[0-9]*") if os.path.realpath(p / "cwd") == folder]
+
+
 class Limit(unittest.TestCase):
+    def until(self, good, or_else):
+        deadline = time.monotonic() + 10
+        while not good():
+            self.assertLess(time.monotonic(), deadline, or_else)
+            time.sleep(0.05)
+
     def test_a_program_over_its_limit_is_stopped_with_what_it_started_and_fails_the_check(self):
         with tempfile.TemporaryDirectory() as folder, contextlib.redirect_stdout(io.StringIO()) as said:
             run, here = check.Run(Path(folder)), os.path.realpath(folder)
@@ -58,11 +69,26 @@ class Limit(unittest.TestCase):
             # The shell starts a second program and waits for it: both run in `folder`, both must go.
             self.assertFalse(run.command("hangs", ["sh", "-c", "sleep 60 & wait"], cwd=folder, limit=1))
             self.assertIn("no end after 1 s", said.getvalue())
-            deadline = time.monotonic() + 10
-            while left := [p.name for p in Path("/proc").glob("[0-9]*") if os.path.realpath(p / "cwd") == here]:
-                self.assertLess(time.monotonic(), deadline, f"still running in {here}: {left}")
-                time.sleep(0.05)
+            self.until(lambda: not running_in(here), f"still running in {here}")
             self.assertEqual(run.failed, 1)
+            self.assertEqual(signal.getsignal(signal.SIGTERM), signal.SIG_DFL, "a check that ran left its handler")
+
+    def test_a_check_ended_by_a_signal_takes_its_running_program_and_what_that_started_along(self):
+        check_alone = ("import sys; from pathlib import Path; sys.path.insert(0, sys.argv[1]);"
+                       "from check_rules import check; check.Run(Path(sys.argv[2]))"
+                       ".command('hangs', ['sh', '-c', 'sleep 60 & wait'], cwd=sys.argv[2], limit=60)")
+        for number in (signal.SIGTERM, signal.SIGHUP):
+            with self.subTest(signal=number.name), tempfile.TemporaryDirectory() as folder:
+                here = os.path.realpath(folder)
+                ended = subprocess.Popen([sys.executable, "-c", check_alone, Path(__file__).parent, here],
+                                         stdout=subprocess.DEVNULL)
+                state = Path(f"/proc/{ended.pid}/stat")
+                # Shell and sleep run and the check sleeps: it waits for its program, the signal meets it there.
+                self.until(lambda: len(running_in(here)) == 2 and state.read_text().rsplit(")", 1)[1].split()[0] == "S",
+                           "the check's program did not start")
+                ended.send_signal(number)  # to the check alone; its program is in a session of its own
+                self.assertEqual(ended.wait(timeout=10), 128 + number)
+                self.until(lambda: not running_in(here), f"left running in {here}")
 
 
 class Sections(unittest.TestCase):
@@ -112,8 +138,8 @@ class TheirCheckout(unittest.TestCase):
         self.assertEqual(check.changed_theirs(self.repo), [" M platformio.ini"])
 
     def test_a_new_file_outside_our_places_is_named(self):
-        self.write("src/left_behind.tmp")
-        self.assertEqual(check.changed_theirs(self.repo), ["?? src/left_behind.tmp"])
+        self.write("src/left_behind.cpp")
+        self.assertEqual(check.changed_theirs(self.repo), ["?? src/left_behind.cpp"])
 
     def test_overlay_puts_our_files_there_and_takes_old_ones_away(self):
         with tempfile.TemporaryDirectory() as ours:
