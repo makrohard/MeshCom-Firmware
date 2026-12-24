@@ -80,6 +80,8 @@ def read_test(path):
                     raise BadFile(f"{path}: line {number}: a second '{key}' line")
                 if key == "until" and len(rest) == 1:
                     test["until"] = int(rest[0])
+                    if test["until"] < 1:  # the air takes 0 as "no end"
+                        raise ValueError
                 elif key == "run" and rest:
                     test["run"] = rest
                 elif key == "args" and len(rest) >= 2:
@@ -119,7 +121,7 @@ def run_once(test, air, run_dir, names, limit_s):
         # The air prints "air ready ..." when its sockets are there, or ends with an error.
         ready = _read_line(air_proc, AIR_START_S)
         if not ready.startswith("air ready"):
-            air_proc.terminate()  # ended already, or hangs without a word
+            air_proc.kill()  # ended already, or hangs without a word
             air_proc.wait()
             with open(os.path.join(run_dir, "air.err"), encoding="utf-8", errors="replace") as said:
                 return [f"the air did not start: {said.read().strip() or 'it said nothing'}"]
@@ -165,7 +167,7 @@ def run_once(test, air, run_dir, names, limit_s):
         return failures
     finally:
         if air_proc.poll() is None:
-            air_proc.terminate()
+            air_proc.kill()
         air_proc.wait()
         air_proc.stdout.close()
         # A node may end by itself when the air is gone; one that goes on is ended here.

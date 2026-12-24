@@ -79,6 +79,7 @@ class Runner(Mesh):
             ("link A B rssi=-90 snr=8", "link A C rssi=-90 snr=8", "air", "link names the unknown node C"),
             ("node B start=7300", "node B start=soon", "air", "node wants"),
             ("until 300000", "until soon", "runner", "not understood"),
+            ("until 300000", "until 0", "runner", "not understood"),
             ("input A --setinfo on", "input A @soon --setinfo on", "runner", "not understood"),
             ("input A --setinfo on", "input A @60000", "runner", "not understood"),
             ("until 300000", "until 300000\nuntil 5", "runner", "a second 'until' line"),
@@ -110,9 +111,25 @@ class Runner(Mesh):
         self.assertEqual(code, 1, said)
         self.assertIn("FAIL node A ended before the air", said)
 
+    def follow_the_clock(self, pause_s, step_us):
+        """20 simulated seconds with a stand-in node that only answers the clock, under a limit of 3 s."""
+        node = self.work / "stand-in"
+        node.write_text(f"#!{sys.executable}\n" + f"""import socket, sys, time
+clock = socket.socket(socket.AF_UNIX)
+clock.connect(sys.argv[1])
+lines = clock.makefile("rw")
+while go := lines.readline():
+    time.sleep({pause_s})
+    lines.write("WAIT %d\\n" % (int(go.split()[1]) + {step_us}))
+    lines.flush()
+""", encoding="utf-8")
+        node.chmod(0o755)
+        return self.run_mesh("seed 1\nnode A\nuntil 20000\nrun {node_bin} {dir}/{node}.clock\n", "--limit", "3",
+                             node=node)
+
     def test_a_clock_that_stands_still_ends_the_run_at_the_limit(self):
-        # The wrapper only sleeps and never becomes the node: the air waits 30 s for it, the limit is 3 s.
-        code, said = self.run_mesh(REAL2, "--limit", "3", node=self.wrapper("exec sleep 600", ""))
+        # The stand-in asks for the same time again and again: the air's own 30 s for one step never end this run.
+        code, said = self.follow_the_clock(pause_s=0, step_us=0)
         self.assertEqual(code, 1, said)
         self.assertIn("FAIL the simulated clock stood still for 3 real seconds", said)
 
@@ -120,22 +137,24 @@ class Runner(Mesh):
         # A stand-in node that only follows the clock (air/src/main.cpp: GO <now> <free>, WAIT <until>) and
         # takes 0.2 real seconds for each simulated second: 20 simulated seconds take 4 s and more, the
         # limit is 3 s without a step of the clock.
-        node = self.work / "slow-node"
-        node.write_text(f"#!{sys.executable}\n" + """import socket, sys, time
-clock = socket.socket(socket.AF_UNIX)
-clock.connect(sys.argv[1])
-lines = clock.makefile("rw")
-while go := lines.readline():
-    time.sleep(0.2)
-    lines.write(f"WAIT {int(go.split()[1]) + 1000000}\\n")
-    lines.flush()
-""", encoding="utf-8")
-        node.chmod(0o755)
         started = time.monotonic()
-        code, said = self.run_mesh("seed 1\nnode A\nuntil 20000\nrun {node_bin} {dir}/{node}.clock\n", "--limit", "3",
-                                   node=node)
+        code, said = self.follow_the_clock(pause_s=0.2, step_us=1000000)
         self.assertEqual(code, 0, said)
         self.assertGreater(time.monotonic() - started, 3)
+
+    @unittest.skipUnless(softnode.FULL, "full set only: waits the 10 s the runner gives an air to start")
+    def test_an_air_that_hangs_and_takes_no_sigterm_is_ended_by_the_runner(self):
+        # A stand-in air that hangs before its "air ready" line, and one that hangs after it.
+        for first, words in (("", "FAIL the air did not start: it said nothing"),
+                             ("echo air ready", "FAIL the simulated clock stood still for 3 real seconds")):
+            with self.subTest(first):
+                air = self.work / "stand-in-air"
+                air.write_text(f"#!/bin/sh\ntrap '' TERM\n{first}\nexec sleep 600\n", encoding="utf-8")
+                air.chmod(0o755)
+                code, said = self.run_mesh("seed 1\nnode A\nuntil 20000\nrun true\n", "--limit", "3",
+                                           "-D", f"air={air}")
+                self.assertEqual(code, 1, said)
+                self.assertIn(words, said)
 
     @unittest.skipUnless(softnode.FULL, "full set only: waits the 30 s the air gives a node")
     def test_a_node_that_never_comes_to_the_clock_ends_the_air_by_its_own_rule(self):
