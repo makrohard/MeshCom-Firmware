@@ -465,6 +465,22 @@ static void test_with_clock_start_ms_the_airs_free_time_is_used_without_asking()
     TEST_ASSERT_EQUAL_STRING("5000000 1767225605000000;5002000", file_of("clk3f", "got").c_str());
 }
 
+// The free time is the first air time the node has to ask for: a sleep that ends exactly there is asked, a
+// sleep that ends 1 us before it is not.
+static void test_a_sleep_that_ends_at_the_airs_free_time_is_asked() {
+    std::string at, before;
+    TEST_ASSERT_EQUAL(0, node_with_air("free0", {"--scene=clock"}, -1, "1000 3000", &at));
+    TEST_ASSERT_EQUAL_STRING("3000 ", at.c_str());
+    TEST_ASSERT_EQUAL(0, node_with_air("free1", {"--scene=clock"}, -1, "1000 3001", &before));
+    TEST_ASSERT_EQUAL_STRING("", before.c_str());
+}
+
+static void test_a_node_whose_air_is_not_there_ends_with_69_and_says_so() {
+    TEST_ASSERT_EQUAL(69, node("noair", {"--scene=clock", "--clock=sim:unix:" + (g_dir / "none.air").string()}));
+    std::string said = file_of("noair", "err");
+    TEST_ASSERT_NOT_NULL_MESSAGE(strstr(said.c_str(), "cannot connect to the air's clock socket"), said.c_str());
+}
+
 static void test_with_an_air_and_clock_start_ms_a_console_line_counts_in_the_airs_clock() {
     TEST_ASSERT_EQUAL(0, node_with_air("clk3c", {"--scene=console", "--at=0,4,5", "--clock_start_ms=5000"},
                                        file_with("clk3c", "@1005 x\n"), "1000000"));
@@ -526,6 +542,8 @@ int main(int argc, char **args) {
     RUN_TEST(test_the_real_clock_starts_at_clock_start_ms);
     RUN_TEST(test_with_an_air_clock_start_ms_moves_the_nodes_time_and_not_the_airs);
     RUN_TEST(test_with_clock_start_ms_the_airs_free_time_is_used_without_asking);
+    RUN_TEST(test_a_sleep_that_ends_at_the_airs_free_time_is_asked);
+    RUN_TEST(test_a_node_whose_air_is_not_there_ends_with_69_and_says_so);
     RUN_TEST(test_with_an_air_and_clock_start_ms_a_console_line_counts_in_the_airs_clock);
     RUN_TEST(test_an_answer_of_the_air_before_the_nodes_start_ends_the_node);
     RUN_TEST(test_a_clock_start_ms_below_zero_is_refused);
