@@ -37,13 +37,14 @@ def login(address, port, password):
     return status, cookie
 
 
-class Page(softnode.Case):
-    def say(self, node, name, line):
-        """A console line to a node. The node echoes what it reads: the echo is waited for."""
-        node.stdin.write(line.encode() + b"\n")
-        node.stdin.flush()
-        self.assertTrue(self.wait_line(f"{name}.out", line, 10), f"node {name} did not read: {line}")
+def say(case, node, name, line):
+    """A console line to the node `name` of a test. The node echoes what it reads: the echo is waited for."""
+    node.stdin.write(line.encode() + b"\n")
+    node.stdin.flush()
+    case.assertTrue(case.wait_line(f"{name}.out", line, 10), f"node {name} did not read: {line}")
 
+
+class Page(softnode.Case):
     def test_page_login_setting_and_message(self):
         a, b, web = softnode.address(1), softnode.address(2), softnode.free_port()
         calls = {"A": "XX1AAA-1", "B": "XX1BBB-2"}
@@ -56,7 +57,7 @@ class Page(softnode.Case):
         for name, node in nodes.items():
             self.assertTrue(self.wait_line(f"{name}.out", READY, 30), f"node {name} did not start")
             for line in (f"--setcall {calls[name]}", "--setssid linux", "--setpwd linux", "--webserver on"):
-                self.say(node, name, line)
+                say(self, node, name, line)
         # MeshCom restarts the node by itself 15 s after the WiFi settings.
         for name in nodes:
             self.assertTrue(self.wait_line(f"{name}.out", READY, 40, count=2),
@@ -72,7 +73,7 @@ class Page(softnode.Case):
         self.assertEqual(fetch(softnode.address(3), web, "/")[0], 0, "control: a third address answers")
 
         # 2 login
-        self.say(nodes["A"], "A", f"--webpwd {PASSWORD}")
+        say(self, nodes["A"], "A", f"--webpwd {PASSWORD}")
         self.assertEqual(fetch(a, web, "/getparam/?setcall")[0], 401, "control: a value without a login")
         self.assertEqual(login(a, web, "wrong-pw")[0], 403, "control: a wrong password")
         status, session = login(a, web, PASSWORD)

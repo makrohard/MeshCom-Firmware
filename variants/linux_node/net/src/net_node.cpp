@@ -33,8 +33,8 @@ int net_node_off(void)
     static int off = -1;
     if (off < 0) {
         off = port_conf_int("net_off", port_clock_is_sim()) != 0;
-        // Both lines are matched whole and exactly by test/run.sh and by the air's mesh runner
-        // (port/air/tools/run_mesh.py), which fails a replay whose node says "on".
+        // Both lines are matched whole by checks/net.py and by the mesh runner (tools/run_mesh.py), which
+        // fails a replay whose node says "on".
         fprintf(stderr, "[NET ]...network %s\n", off ? "off" : "on");
     }
     return off;
