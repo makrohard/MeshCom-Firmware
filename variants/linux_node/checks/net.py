@@ -12,15 +12,24 @@ from page import READY, fetch, net_lines, say
 
 import softnode
 
+EXTERNAL_UDP = 1799  # MeshCom's port for messages to and from a program beside the node
+
 
 def ignores_sigpipe(status):
     """From the text of /proc/<pid>/status: does that process ignore SIGPIPE (signal 13)?"""
     return bool(int(re.search(r"^SigIgn:\s*(\w+)", status, re.MULTILINE).group(1), 16) >> 12 & 1)
 
 
+def internet_sockets(pid):
+    """What `ss` lists for a process: "<tcp or udp> <local address:port>" per internet socket."""
+    listed = subprocess.run(["ss", "-Hantup"], capture_output=True, text=True, check=True).stdout
+    return sorted(f"{words[0]} {words[4]}" for words in map(str.split, listed.splitlines())
+                  if f"pid={pid}," in words[-1])
+
+
 class Net(softnode.Case):
-    def node(self, name, address, web, *arguments):
-        node = self.start(name, f"--net_addr={address}", f"--net_port_80={web}", *arguments)
+    def node(self, name, address, web, *arguments, folder=None):
+        node = self.start(name, f"--net_addr={address}", f"--net_port_80={web}", *arguments, folder=folder)
         self.assertTrue(self.wait_line(f"{name}.out", READY, 30), f"node {name} did not start")
         return node
 
@@ -76,6 +85,42 @@ class Net(softnode.Case):
         self.assertEqual(said["real-off"], ["[NET ]...network off"])
         self.assertEqual(said["replay-on"], ["[NET ]...network on"])
         self.assertEqual(said["real"], ["[NET ]...network on"])
+
+    def test_a_replay_node_opens_no_connection(self):
+        # One folder, started twice under a simulated clock. First with net_off=0, the control: the node
+        # gets what a user sets (call sign, WiFi name, web server, MeshCom's external UDP towards a
+        # listener of this test) and uses the network. Then as a replay starts it, without net_off: the
+        # same settings, and nothing of it is on the network.
+        a, target, web = softnode.address(1), softnode.address(2), softnode.free_port()
+        listener = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        self.addCleanup(listener.close)
+        listener.bind((target, EXTERNAL_UDP))
+        listener.settimeout(10)
+
+        on = self.node("on", a, web, "--clock=sim", "--net_off=0", folder="node")
+        say(self, on, "on", "--setcall XX1AAA-1", f"--extudpip {target}", "--extudp on", "--setssid linux",
+            "--setpwd linux", "--webserver on")
+        # MeshCom restarts the node by itself after the WiFi settings.
+        self.assertTrue(self.wait_line("on.out", READY, 60, count=2), "the node did not restart itself")
+        self.assertEqual(fetch(a, web, "/")[0], 200, "control: no page with the network on")
+        self.assertEqual(net_lines(self, "on"), ["[NET ]...network on"] * 2)  # one per start
+        self.assertIn(f"tcp {a}:{web}", internet_sockets(on.pid))
+        self.assertIn(f"udp {a}:{EXTERNAL_UDP}", internet_sockets(on.pid))
+        say(self, on, "on", "::replay proof 1")
+        self.assertIn(b"replay proof 1", listener.recvfrom(2000)[0], "control: the listener got something else")
+        on.kill()
+        on.wait()
+
+        off = self.node("off", a, web, "--clock=sim", folder="node")
+        self.assertEqual(net_lines(self, "off"), ["[NET ]...network off"])
+        self.assertEqual(fetch(a, web, "/")[0], 0, "a replay node answers on its web port")
+        self.assertEqual(internet_sockets(off.pid), [])
+        # say() returns when the node has taken the message, and what a node sends on this PC is in the
+        # listener's queue at once: nothing is waited for.
+        say(self, off, "off", "::replay proof 2")
+        listener.setblocking(False)
+        with self.assertRaises(BlockingIOError, msg="a replay node sent to the listener"):
+            listener.recvfrom(2000)
 
 
 if __name__ == "__main__":
