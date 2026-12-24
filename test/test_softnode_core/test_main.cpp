@@ -234,7 +234,10 @@ static int shutdown_scene() {
     }
     std::ofstream(got) << "first;";
     esp_register_shutdown_handler(shutdown_handler);
-    if (port_conf("how", "") == std::string("class")) ESP.restart();
+    if (port_conf("how", "") == std::string("class")) {
+        ESP.restart();
+        return 1;  // it came back
+    }
     esp_restart();
 }
 
