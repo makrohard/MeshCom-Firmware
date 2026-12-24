@@ -1,0 +1,97 @@
+"""Proofs of the mesh runner and the one mesh file, on real nodes: the good mesh passes twice alike,
+and every control is meshes/real2.mesh with one thing broken, which the runner must find and name.
+A check starts nothing but the runner, with a time limit."""
+import subprocess
+import sys
+import unittest
+from pathlib import Path
+
+import softnode
+
+OURS = Path(__file__).resolve().parents[1]
+REAL2 = (OURS / "meshes/real2.mesh").read_text(encoding="utf-8")
+
+
+def changed(old, new, text=REAL2):
+    """The mesh text with its one `old` replaced by `new`."""
+    assert text.count(old) == 1, old
+    return text.replace(old, new)
+
+
+def line_of(text, line):
+    """The 1-based number of the one line of the mesh text that reads `line`."""
+    return text.split("\n").index(line) + 1
+
+
+class Runner(softnode.Case):
+    def run_mesh(self, text, *more, node=None):
+        """The runner on `text` as the mesh file self.work/test.mesh. Returns (exit code, all it printed)."""
+        (self.work / "test.mesh").write_text(text, encoding="utf-8")
+        done = subprocess.run(
+            [sys.executable, OURS / "tools/run_mesh.py", self.work / "test.mesh", "--dir", self.work / "mesh",
+             "-D", f"bin={softnode.AIR}", "-D", f"node_bin={node or softnode.NODE}", "-D", "seed=1",
+             "--limit", "120", *more], capture_output=True, text=True, timeout=300)
+        return done.returncode, done.stdout + done.stderr
+
+    def wrapper(self, first_lines, arguments):
+        """A program that does `first_lines` (shell) and then becomes the node with `arguments`."""
+        path = self.work / "node-wrapper"
+        path.write_text(f"#!/bin/sh\n{first_lines}\nexec '{softnode.NODE}' {arguments}\n", encoding="utf-8")
+        path.chmod(0o755)
+        return path
+
+    def test_the_good_mesh_passes_twice_alike(self):
+        code, said = self.run_mesh(REAL2, "--replay")
+        self.assertEqual(code, 0, said)
+        self.assertIn("ok   replay: both runs gave the same air.log and node output", said)
+
+    def test_a_wrong_line_fails_the_run_and_names_file_and_line(self):
+        wrong = (  # the good line, the wrong one, who refuses it, with which words
+            ("expect 2 air.log UP A", "expekt 2 air.log UP A", "air", "unknown word 'expekt'"),
+            ("link A B rssi=-90 snr=8", "lnk A B rssi=-90 snr=8", "air", "unknown word 'lnk'"),
+            ("link A B rssi=-90 snr=8", "link A C rssi=-90 snr=8", "air", "link names the unknown node C"),
+            ("node B start=7300", "node B start=soon", "air", "node wants"),
+            ("until 300000", "until soon", "runner", "not understood"),
+        )
+        for good, bad, who, words in wrong:
+            with self.subTest(bad):
+                code, said = self.run_mesh(changed(good + "\n", bad + "\n"))
+                number = line_of(REAL2, good)
+                place = f"test.mesh: line {number}: " if who == "air" else f"test.mesh:{number}: "
+                self.assertEqual(code, 1 if who == "air" else 2, said)
+                self.assertIn(place, said)
+                self.assertIn(words, said)
+
+    def test_a_removed_link_fails_the_expect_lines(self):
+        code, said = self.run_mesh(changed("link A B rssi=-90 snr=8\n", ""))
+        self.assertEqual(code, 1, said)
+        self.assertIn("FAIL expect 3+ air.log RX A from=B   (found 0)", said)
+
+    def test_a_node_that_ends_fails_the_run(self):
+        # The node refuses an argument that is no --key=value and ends at once.
+        code, said = self.run_mesh(changed("args A --seed={seed}01\n", "args A --seed={seed}01 not-an-option\n"))
+        self.assertEqual(code, 1, said)
+        self.assertIn("FAIL node A ended before the air", said)
+
+    def test_a_node_on_the_real_network_fails_the_run(self):
+        # The wrapper only says the line a node says when its network is on; no connection is made.
+        node = self.wrapper("echo '[NET ]...network on' >&2", '"$@"')
+        code, said = self.run_mesh(changed("until 300000", "until 30000"), node=node)
+        self.assertEqual(code, 1, said)
+        self.assertIn("FAIL node A has the real network on", said)
+
+    def test_nodes_with_another_seed_each_run_fail_the_replay(self):
+        # The wrapper gives each node its process id as seed: the two runs of --replay get other seeds.
+        node = self.wrapper("", '"$@" --seed=$$')
+        text = changed("args A --seed={seed}01\n", "", changed("args B --seed={seed}02\n", ""))
+        code, said = self.run_mesh(changed("until 300000", "until 60000", text), "--replay", node=node)
+        self.assertEqual(code, 1, said)
+        self.assertIn("FAIL replay: the two runs differ", said)
+        sent = [[line for line in (self.work / "mesh" / run / "air.log").read_text().splitlines() if " TX " in line]
+                for run in ("first", "run")]
+        self.assertTrue(sent[0] and sent[1], "both runs must have sent frames")
+        self.assertNotEqual(sent[0], sent[1], "the frames and their times must differ, not only a printed seed")
+
+
+if __name__ == "__main__":
+    unittest.main()
