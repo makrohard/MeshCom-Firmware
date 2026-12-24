@@ -1,5 +1,6 @@
-"""PlatformIO script of the linux_node environments: what platformio.ini cannot say.
+"""PlatformIO script of the linux_node and linux_air environments: what platformio.ini cannot say.
 
+linux_node
 1. The ESP32 Arduino core's own files (String, Print, Stream, IPAddress, WiFiClient, WiFiServer, WiFiUDP,
    FS.h) are copied, file by file and unchanged, from the framework package into the build folder and built
    there. The package's folders are never put on the include path: its Arduino.h and its other headers would
@@ -7,6 +8,11 @@
 2. The fetched libraries are not ours to read: their warnings are off. One of them, written for newlib's
    strchr(), needs -fpermissive against glibc's. MeshCom's own files and ours keep their warnings.
 3. The program is called meshcom-node.
+
+linux_air
+4. The program is called meshcom-air, and the environment builds a second one, meshcom-air-cable: the
+   cable's own file with MeshCom's client side of the radio protocol (lib/external_radio_*).
+5. The bridge's files under third_party are not ours to read either: their warnings are off.
 """
 import shutil
 from pathlib import Path
@@ -39,15 +45,35 @@ def copy_framework_files(env):
     return copy
 
 
-def fetched_library(env, node):
+def without_warnings(env, node):
     flags = ["-w"]
     if "SparkFun u-blox GNSS" in node.srcnode().get_path():
         flags.append("-fpermissive")
     return env.Object(node, CCFLAGS=env["CCFLAGS"] + flags)
 
 
-env.AddBuildMiddleware(fetched_library, "*/libdeps/*")  # noqa: F821
-copy = copy_framework_files(env)  # noqa: F821
-env.Append(CPPPATH=[str(copy)])  # noqa: F821
-env.Append(LIBS=[env.BuildLibrary(str(copy / "build"), str(copy))])  # noqa: F821
-env.Replace(PROGNAME="meshcom-node")  # noqa: F821
+def cable_program(env):
+    # Its own flags and include path: the bridge's copy of the protocol header must not hide MeshCom's.
+    cable = env.Clone()
+    cable.Append(CXXFLAGS=["-std=c++17"], CCFLAGS=["-O2", "-g", "-Wall", "-Wextra"],
+                 CPPDEFINES=["NDEBUG", ("EXTERNAL_RADIO", 1)],  # the last as MeshCom's native_extradio
+                 CPPPATH=["$PROJECT_DIR/lib/external_radio_protocol", "$PROJECT_DIR/lib/external_radio_tcp",
+                          "$PROJECT_DIR/variants/linux_node/air/src"])
+    sources = ["variants/linux_node/air/src/cable.cpp",
+               "lib/external_radio_protocol/external_radio_protocol.cpp",
+               "lib/external_radio_tcp/external_radio_tcp.cpp"]
+    objects = [cable.Object("$BUILD_DIR/cable/" + Path(source).stem, "$PROJECT_DIR/" + source)
+               for source in sources]
+    return cable.Program("$BUILD_DIR/meshcom-air-cable", objects)
+
+
+if env["PIOENV"] == "linux_node":  # noqa: F821
+    env.AddBuildMiddleware(without_warnings, "*/libdeps/*")  # noqa: F821
+    copy = copy_framework_files(env)  # noqa: F821
+    env.Append(CPPPATH=[str(copy)])  # noqa: F821
+    env.Append(LIBS=[env.BuildLibrary(str(copy / "build"), str(copy))])  # noqa: F821
+    env.Replace(PROGNAME="meshcom-node")  # noqa: F821
+else:
+    env.AddBuildMiddleware(without_warnings, "*/third_party/*")  # noqa: F821
+    env.Replace(PROGNAME="meshcom-air")  # noqa: F821
+    Default(cable_program(env))  # noqa: F821
