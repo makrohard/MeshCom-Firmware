@@ -1,0 +1,7 @@
+# Three nodes in a line, A - B - C: A and C do not hear each other.
+seed 3
+node A
+node B start=2470
+node C start=5280
+link A B rssi=-95 snr=5
+link B C rssi=-95 snr=5

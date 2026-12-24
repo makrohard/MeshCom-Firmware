@@ -9,7 +9,8 @@
 // and writes one line per event to DIR/air.log. On stdout: "air ready ..." = the sockets are
 // there; "air done" = the run is over, the sockets close after this line.
 // Exit code: 0 = ran to --until (or, without --until, to a signal), 2 = bad call or layout,
-// 3 = a node did not answer the clock, 4 = stopped by a signal before --until.
+// 3 = a node did not answer the clock, 4 = stopped by a signal before --until,
+// 5 = --clock sim: something reached a node before the free time the air had promised it.
 //
 // --clock real: the PC's clock runs the air. For a user's node, a bridge, an emulator.
 // --clock sim:  the air keeps one virtual time and every node's clock follows it, so the
@@ -105,6 +106,7 @@ struct Port {
     int clock_listen = -1, clock_fd = -1;
     bool waiting = false;   // the node has sent WAIT and is blocked
     uint64_t until_us = 0;  // ... at this time (its own clock stands there)
+    uint64_t free_us = 0;   // the free time of its last GO
     std::string clock_in;
 };
 
@@ -185,6 +187,7 @@ public:
             if (next > stop_us_) return 0;
             clock_.now_us = next;
             settle();  // frames that end now first, then what the nodes at this time ask for
+            if (promise_broken_) return 5;
             if (log_) log_->flush();
             for (Port& p : ports_)
                 if (p.until_us <= clock_.now_us) go(p);
@@ -192,10 +195,24 @@ public:
     }
 
 private:
+    // The clock's promise, checked where it could break: nothing reaches a node's radio
+    // socket before the free time of its last GO. A broken promise ends the run (exit code 5).
+    void keep_promise(int node, const char* what) {
+        const Port& p = ports_[node];
+        if (clock_.now_us >= p.free_us) return;
+        std::fprintf(stderr, "air: clock: %s reaches %s at %llu, before its free time %llu\n", what,
+                     p.name.c_str(), static_cast<unsigned long long>(clock_.now_us),
+                     static_cast<unsigned long long>(p.free_us));
+        promise_broken_ = true;
+    }
     void on_rx(int node, int16_t rssi, int16_t snr, const std::vector<uint8_t>& data) override {
+        keep_promise(node, "a frame");
         ports_[node].backend->air_rx(rssi, snr, data);
     }
-    void on_tx_done(int node) override { ports_[node].backend->air_tx_done(); }
+    void on_tx_done(int node) override {
+        keep_promise(node, "the end of its own frame");
+        ports_[node].backend->air_tx_done();
+    }
 
     // Deliver what is due at the current time and serve every radio socket once, in
     // layout order. Twice, so that a result made by a later node reaches an earlier one.
@@ -244,6 +261,7 @@ private:
         const uint64_t free_us = std::min({clock_.now_us + (frame == air::kNever ? kQuietWindowUs : frame),
                                            air_.next_event_us(), stop_us_});
         p.until_us = clock_.now_us;
+        p.free_us = free_us;
         const std::string msg = "GO " + std::to_string(clock_.now_us) + " " + std::to_string(free_us) + "\n";
         p.waiting = false;
         if (::send(p.clock_fd, msg.data(), msg.size(), MSG_NOSIGNAL) != static_cast<ssize_t>(msg.size()))
@@ -326,6 +344,7 @@ private:
     uint64_t stop_us_ = air::kNever;  // clock sim: --until
     air::Air air_;
     std::vector<Port> ports_;
+    bool promise_broken_ = false;  // set by keep_promise()
 };
 
 int usage() {
