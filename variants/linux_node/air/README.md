@@ -1,13 +1,14 @@
-# port/air: the simulated air (prototype)
+# The simulated air
 
 One program, `meshcom-air`: every node connects to it with MeshCom's own external-radio protocol (the seam
-agreed with node3, `port/radio/SEAM.md`); a plain text layout file says which node hears which.
+of `../radio/SEAM.md`); a plain text layout file says which node hears which.
 Usage, files in the run folder and the clock lines: top of `src/main.cpp`. Layout file: top of `src/layout.h`.
 The rules of the air (collision, time on air, busy, loss by seed): top of `src/air.h`.
 
-Build and test: `cmake -S port/air -B <dir> && cmake --build <dir> && <dir>/test_air`
-- `test_air`: the rules alone, no sockets, no firmware; each rule next to its control.
-- `air-standin` (`test/standin.cpp`): stand-in node = MeshCom's unchanged client side of the seam + a script.
+Build: `pio run -e linux_air`. Rule checks: `pio test -e native_softnode -f test_softnode_air`
+(`test/test_softnode_air`): the rules alone, no sockets, no firmware; each rule next to its control.
+What happens in the same microsecond happens in the order it was made: frames in the order they were sent,
+receivers of one frame in the order of their `node` lines. So a run repeats exactly.
 
 Run a mesh: `tools/run_mesh.py meshes/line3.mesh --dir <run folder> -D bin=<dir> [--replay]` starts the air and
 one node per `node` line of the layout, waits for the simulated time to pass and checks the lines of the test

@@ -11,6 +11,9 @@
 //     frame's number and the receiver, so one link's losses do not shift another's.
 //   * A node that wants to send while it hears a frame gets "channel busy"; a
 //     frame that began less than kCadSymbols symbol times ago is not heard yet.
+//   * What happens in the same microsecond happens in the order it was made
+//     (a counter beside the time): frames in the order they were sent, the
+//     receivers of one frame in the order of the layout's node lines.
 #ifndef AIR_AIR_H
 #define AIR_AIR_H
 
