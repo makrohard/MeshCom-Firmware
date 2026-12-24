@@ -135,6 +135,7 @@ class TenNodes(softnode.Case):
         first, call = places["N1"]
         self.start("N11", f"--net_addr={first}", f"--net_port_80={web}")
         self.assertTrue(self.wait_line("N11.out", READY, 60), "the eleventh node did not start")
+        self.assertTrue(self.wait_line("N11.err", "cannot open port", 10), "the eleventh node said nothing")
         self.assertEqual(net_lines(self, "N11"), [
             "[NET ]...network on", f"[NET ]...cannot open port {web} (asked 80) on {first}: Address already in use"])
         self.assertTrue(f"{call} - Meshcom" in fetch(first, web, "/")[1],

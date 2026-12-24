@@ -58,9 +58,15 @@ def in_own_namespace(case):
 
 
 class Net(softnode.Case):
-    def node(self, name, address, web, *arguments, folder=None):
+    def node(self, name, address, web, *arguments, folder=None, page=True):
+        """Starts a node and waits for its ready line; with `page` also until its web server has opened its
+        port. On a new node that is after the ready line: MeshCom starts the web server in its main loop."""
         node = self.start(name, f"--net_addr={address}", f"--net_port_80={web}", *arguments, folder=folder)
         self.assertTrue(self.wait_line(f"{name}.out", READY, 30), f"node {name} did not start")
+        end = time.monotonic() + 10
+        while page and fetch(address, web, "/")[0] == 0:
+            self.assertLess(time.monotonic(), end, f"node {name} did not open its page")
+            time.sleep(0.1)
         return node
 
     def test_two_nodes_keep_the_firmwares_port_each_on_its_own_address(self):
@@ -79,7 +85,8 @@ class Net(softnode.Case):
         self.assertEqual(fetch(softnode.address(3), web, "/")[0], 0, "control: a third address answers")
         # Control: a third node on node A's place says so in one line (the firmware does not look at the
         # result and runs on without a page), and node A is not disturbed.
-        self.node("C", a, web)
+        self.node("C", a, web, page=False)
+        self.assertTrue(self.wait_line("C.err", "cannot open port", 10), "the third node said nothing")
         self.assertEqual(net_lines(self, "C"), [
             "[NET ]...network on", f"[NET ]...cannot open port {web} (asked 80) on {a}: Address already in use"])
         self.assertEqual(net_lines(self, "A"), ["[NET ]...network on"])
@@ -109,7 +116,7 @@ class Net(softnode.Case):
         for n, (name, arguments) in enumerate({
                 "replay": ["--clock=sim"], "replay-on": ["--clock=sim", "--net_off=0"],
                 "real": [], "real-off": ["--net_off=1"]}.items(), start=1):
-            self.node(name, softnode.address(n), web, *arguments)
+            self.node(name, softnode.address(n), web, *arguments, page=name in ("replay-on", "real"))
             said[name] = net_lines(self, name)
         self.assertEqual(said["replay"], ["[NET ]...network off"])
         self.assertEqual(said["real-off"], ["[NET ]...network off"])
@@ -141,7 +148,7 @@ class Net(softnode.Case):
         on.kill()
         on.wait()
 
-        off = self.node("off", a, web, "--clock=sim", folder="node")
+        off = self.node("off", a, web, "--clock=sim", folder="node", page=False)
         self.assertEqual(net_lines(self, "off"), ["[NET ]...network off"])
         self.assertEqual(fetch(a, web, "/")[0], 0, "a replay node answers on its web port")
         self.assertEqual(internet_sockets(off.pid), [])
