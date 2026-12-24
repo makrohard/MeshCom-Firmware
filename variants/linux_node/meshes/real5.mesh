@@ -23,12 +23,15 @@ run {node_bin} --dir={dir}/{node} --clock=sim:unix:{dir}/{node}.clock --radio=un
 args N1 --seed={seed}01
 input N1 --setcall XX0AA-1
 input N1 --setinfo on
+input N1 @100000 --setinfo on
+input N1 @120000 ::{XX0AC-1}hello over two hops
 args N2 --seed={seed}02
 input N2 --setcall XX0AB-1
 input N2 --setinfo on
 args N3 --seed={seed}03
 input N3 --setcall XX0AC-1
 input N3 --setinfo on
+input N3 @100000 --setinfo on
 args N4 --seed={seed}04
 input N4 --setcall XX0AD-1
 input N4 --setinfo on
@@ -42,4 +45,9 @@ expect 0 air.log RX N3 from=N1
 expect 1+ air.log RX N2 from=N1
 expect 1+ air.log RX N3 from=N2
 # ... but N3's console shows a frame of N1 (XX0AA-1) that N2 (XX0AB-1) sent on: the firmware's mesh.
-expect 1+ N3.out RX-LoRa2
+expect 1+ N3.out RX-LoRa2 XX0AA-1,XX0AB-1>H@R0;1,95,5;
+# After the restart that --setcall makes, a node prints no such lines: N1 and N3 ask for them again at 100 s.
+# At 120 s N1 sends a text to N3. N3 gets it over N2, and N3's answer (the firmware's ACK, "XX0AA-1  :ack"
+# and the number of the text) comes back to N1 over N2.
+expect 1 N3.out RX-LoRa2 XX0AA-1,XX0AB-1>XX0AC-1:hello over two
+expect 1 N1.out RX-LoRa2 XX0AC-1,XX0AB-1>XX0AA-1:XX0AA-1

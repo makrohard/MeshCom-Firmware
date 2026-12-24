@@ -106,6 +106,21 @@ class Runner(Mesh):
         self.assertEqual(code, 1, said)
         self.assertIn("FAIL expect 3+ air.log RX A from=B   (found 0)", said)
 
+    def test_a_text_crosses_two_hops_and_its_ack_comes_back(self):
+        # meshes/real5.mesh, a line of five: N1's text to N3 goes over N2 and N3's ACK comes back over N2.
+        text = (OURS / "meshes/real5.mesh").read_text(encoding="utf-8")
+        over_n2 = ("expect 1 N3.out RX-LoRa2 XX0AA-1,XX0AB-1>XX0AC-1:hello over two",
+                   "expect 1 N1.out RX-LoRa2 XX0AC-1,XX0AB-1>XX0AA-1:XX0AA-1")
+        code, said = self.run_mesh(text)
+        self.assertEqual(code, 0, said)
+        for line in over_n2:
+            self.assertIn(f"ok   {line}   (found 1)", said)
+        # Control: without the link between N2 and N3 neither line is there.
+        code, said = self.run_mesh(changed("link N2 N3 rssi=-95 snr=5\n", "", text))
+        self.assertEqual(code, 1, said)
+        for line in over_n2:
+            self.assertIn(f"FAIL {line}   (found 0)", said)
+
     def test_a_node_that_ends_fails_the_run(self):
         # The node refuses an argument that is no --key=value and ends at once.
         code, said = self.run_mesh(changed("args A --seed={seed}01\n", "args A --seed={seed}01 not-an-option\n"))

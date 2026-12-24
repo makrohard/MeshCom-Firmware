@@ -18,13 +18,13 @@ Run a mesh: `tools/run_mesh.py meshes/real2.mesh --dir <run folder> -D bin=<dir 
 the simulated time to pass and checks the `expect` lines against `air.log` and the nodes' output. A mesh is one
 file: the air reads its lines (seed, node, link: top of `src/layout.h`), the runner reads its five words (top of
 `tools/run_mesh.py`), and the air refuses every line that is neither; `meshcom-air --mesh <file>` starts the air
-alone with the same file. `--replay` runs twice, the second time in another time zone and on one core, and
-fails on any difference in `air.log` or in what a node prints. A node that says
-`[NET ]...network on` fails the run. Another `-D seed` gives another run. `meshes/`: `real2`, `real3`, `real5`,
-`real20` = two, three (a line), five (a line) and twenty real nodes; `hidden3` = three with a slow link and the
-outer two hidden from each other: their texts, sent a tenth of a second apart, are both lost at the node
-between them, and A's and B's lists of heard stations show the signal values of the link between them (read
-by `checks/air_links.py`); `cable2` = one real node and a cable's end, read by `checks/air_cable.py`.
+alone with the same file. `--replay` runs twice, the second time in another time zone and on one core, and fails on
+any difference in `air.log` or in what a node prints. A node that says `[NET ]...network on` fails the run. Another
+`-D seed` gives another run. `meshes/`: `real2`, `real3`, `real5`, `real20` = two, three (a line), five (a line: a
+text crosses two hops and its ACK comes back) and twenty real nodes; `hidden3` = three with a slow link and the outer
+two hidden from each other: their texts, sent a tenth of a second apart, are both lost at the node between them, and
+A's and B's lists of heard stations show the signal values of the link between them (read by `checks/air_links.py`);
+`cable2` = one real node and a cable's end, read by `checks/air_cable.py`.
 The run folder may lie anywhere. Under `/dev/shm` all that the nodes write stays in memory; the result is the
 same as on disk (`real20`: the same `air.log`).
 `checks/air_stall.py` (full set) runs `real2` under `--clock real` beside a name server that never answers: node
