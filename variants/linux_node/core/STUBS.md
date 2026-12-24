@@ -14,10 +14,7 @@ MeshCom that uses one more name fails the build with that name; the answer is on
 - `Serial`: the console on stdin and stdout. `Serial1`, `Serial2`: a device, FIFO or file named by
   `serial1=<path>` / `serial2=<path>`; a real line is set to raw bytes at the firmware's speed and is
   written to as well, a FIFO or file is only read.
-- GPS: with the PC's clock, from a feed on `serial1=<path>` (as `gpspipe -r > fifo` gives it). With the
-  simulated clock there is no GPS: nothing feeds the port at simulated times, and a recording gave no
-  fix there (3,000 sentence pairs, 120 simulated seconds, every report "fix:no"). Cost: a mesh run on
-  the simulated clock has no position or date from GPS.
+- GPS: with the PC's clock, from a live feed on `serial1=<path>` (as `gpspipe -r > fifo` gives it).
 - `ESP.restart()`, `esp_restart()`: the program starts again with the same arguments; shutdown handlers run first.
 - The hardware address: made once from the seed, kept in `<folder>/mac`.
 
@@ -33,6 +30,10 @@ MeshCom that uses one more name fails the build with that name; the answer is on
   a plain wait. Wake-up by a pin does not exist.
 - Reset reason: always "power on". Cost: the firmware's crash and brown-out notes after a restart never show.
 - `vTaskDelete` of another task takes it out of the schedule; its thread stays parked until the node ends.
+- GPS from a recording: a recording that lies whole in a file gave no fix, neither with the PC's clock (300
+  and 3,000 sentence pairs, 40 s each) nor with the simulated clock (3,000 pairs, 120 simulated seconds,
+  every report "fix:no"). With the simulated clock nothing feeds the port at simulated times, so there is
+  no GPS. Cost: a mesh run on the simulated clock has no position or date from GPS.
 
 ## Answers "not there"
 - Watchdog (`esp_task_wdt_*`): accepted; feeding it is a sign of life for the hang guard. Cost: a hung node
