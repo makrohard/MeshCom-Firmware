@@ -58,15 +58,16 @@ class Runner(Mesh):
 
     def test_the_air_started_alone_says_why_it_cannot_make_a_socket(self):
         (self.work / "test.mesh").write_text(REAL2, encoding="utf-8")
-        long = self.work / "/".join(["a-folder-with-a-long-name-0123456789"] * 4)
-        long.mkdir(parents=True)
+        long = "/".join(["a-folder-with-a-long-name-0123456789"] * 4)
+        (self.work / long).mkdir(parents=True)
         (self.work / "taken/A.radio").mkdir(parents=True)  # a folder where the socket would be
-        reasons = ((long, "its path is longer than 107 characters"), (self.work / "taken", "Address already in use"))
+        # Folders as seen from self.work: how deep that lies must not decide which reason comes.
+        reasons = ((long, "its path is longer than 107 characters"), ("taken", "Address already in use"))
         for folder, why in reasons:
             with self.subTest(why):
                 done = subprocess.run(
-                    [Path(softnode.AIR) / "meshcom-air", "--mesh", self.work / "test.mesh", "--dir", folder,
-                     "--clock", "sim", "--until", "1"], capture_output=True, text=True, timeout=60)
+                    [Path(softnode.AIR) / "meshcom-air", "--mesh", "test.mesh", "--dir", folder,
+                     "--clock", "sim", "--until", "1"], capture_output=True, text=True, timeout=60, cwd=self.work)
                 self.assertEqual(done.returncode, 2, done.stderr)
                 self.assertIn(f"cannot make the socket {folder}/A.radio: {why}", done.stderr)
 
