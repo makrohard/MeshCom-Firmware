@@ -122,9 +122,11 @@ class Run:
         """A check that is a program: good when it ends with 0 within `limit` seconds; its output goes to
         DIR/<name>.log. A program over its limit is stopped with everything it started; so is the running
         program when the check itself is ended by Ctrl-C, SIGTERM or SIGHUP (`timeout`, `kill`, a cancelled
-        job, a closed terminal): it runs in a session of its own and would stay behind."""
+        job, a closed terminal): it runs in a session of its own and would stay behind. A signal the check
+        was started to ignore (SIGHUP under `nohup`) stays ignored. Not on SIGKILL: then the program stays."""
         log = self.work / (name.replace(" ", "-") + ".log")
-        before = {number: signal.signal(number, end_check) for number in (signal.SIGTERM, signal.SIGHUP)}
+        before = {number: signal.signal(number, end_check) for number in (signal.SIGTERM, signal.SIGHUP)
+                  if signal.getsignal(number) != signal.SIG_IGN}
         with open(log, "w") as out:
             child = subprocess.Popen([str(word) for word in command], cwd=cwd, stdout=out, env=env,
                                      stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, start_new_session=True)

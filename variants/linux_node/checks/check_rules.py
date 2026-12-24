@@ -63,6 +63,9 @@ class Limit(unittest.TestCase):
             time.sleep(0.05)
 
     def test_a_program_over_its_limit_is_stopped_with_what_it_started_and_fails_the_check(self):
+        def mine(*_):
+            pass
+        self.addCleanup(signal.signal, signal.SIGTERM, signal.signal(signal.SIGTERM, mine))
         with tempfile.TemporaryDirectory() as folder, contextlib.redirect_stdout(io.StringIO()) as said:
             run, here = check.Run(Path(folder)), os.path.realpath(folder)
             self.assertTrue(run.command("ends", ["true"], limit=60))
@@ -71,7 +74,7 @@ class Limit(unittest.TestCase):
             self.assertIn("no end after 1 s", said.getvalue())
             self.until(lambda: not running_in(here), f"still running in {here}")
             self.assertEqual(run.failed, 1)
-            self.assertEqual(signal.getsignal(signal.SIGTERM), signal.SIG_DFL, "a check that ran left its handler")
+            self.assertIs(signal.getsignal(signal.SIGTERM), mine, "after a program the handler is not what it was")
 
     def test_a_check_ended_by_a_signal_takes_its_running_program_and_what_that_started_along(self):
         check_alone = ("import sys; from pathlib import Path; sys.path.insert(0, sys.argv[1]);"
@@ -89,6 +92,13 @@ class Limit(unittest.TestCase):
                 ended.send_signal(number)  # to the check alone; its program is in a session of its own
                 self.assertEqual(ended.wait(timeout=10), 128 + number)
                 self.until(lambda: not running_in(here), f"left running in {here}")
+
+    def test_a_signal_the_check_was_started_to_ignore_stays_ignored(self):
+        # As under nohup. The program itself hangs up on the check that waits for it.
+        self.addCleanup(signal.signal, signal.SIGHUP, signal.signal(signal.SIGHUP, signal.SIG_IGN))
+        with tempfile.TemporaryDirectory() as folder, contextlib.redirect_stdout(io.StringIO()):
+            self.assertTrue(check.Run(Path(folder)).command("hangs up", ["sh", "-c", "kill -HUP $PPID"], limit=60))
+        self.assertEqual(signal.getsignal(signal.SIGHUP), signal.SIG_IGN, "the check put back another handler")
 
 
 class Sections(unittest.TestCase):
