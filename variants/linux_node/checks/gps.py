@@ -7,6 +7,7 @@ Run by tools/check; by hand: SOFTNODE_NODE=<meshcom-node> SOFTNODE_WORK=<folder>
 """
 import os
 import select
+import termios
 import threading
 import unittest
 
@@ -32,7 +33,8 @@ def pair(second, wrong=0):
 
 class Gps(softnode.Case):
     def port(self, kind):
-        """A GPS port of this kind: (the path for --serial1, what the feed writes to)."""
+        """A GPS port of this kind: (the path for --serial1, what the feed writes to: the pty's other side
+        or the path, which the feed opens, so until then nobody is at the other side of the FIFO)."""
         if kind == "pty":
             # Left as the kernel made it (echo on, line ends translated): a node that does not set its
             # line raw then gets its own question back and echoes the feed.
@@ -43,11 +45,13 @@ class Gps(softnode.Case):
         path = self.work / f"{kind}.nmea"
         if kind == "fifo":
             os.mkfifo(path)
-            feed = os.open(path, os.O_RDWR)  # this side must not wait for the node's open
         else:
-            feed = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_APPEND)
-        self.addCleanup(os.close, feed)
-        return path, feed
+            path.touch()
+        return path, path
+
+    def open_feed(self, path):
+        """Without a node that reads it, opening a FIFO this way fails; it does not wait."""
+        return os.open(path, os.O_WRONLY | os.O_APPEND | os.O_NONBLOCK)
 
     def gps_node(self, name, kind):
         path, feed = self.port(kind)
@@ -58,6 +62,9 @@ class Gps(softnode.Case):
 
     def feed(self, to, wrong=0, seconds=60):
         """Write one pair a second to `to` until `seconds` have passed or the test ends; returns the thread."""
+        if not isinstance(to, int):
+            to = self.open_feed(to)
+            self.addCleanup(os.close, to)
         stop = threading.Event()
         self.addCleanup(stop.set)
 
@@ -90,6 +97,7 @@ class Gps(softnode.Case):
     def test_a_fix_from_a_pty_a_fifo_and_a_file_that_is_appended_to(self):
         kinds = ("pty", "fifo", "file")
         nodes = {kind: self.gps_node(kind, kind) for kind in kinds}
+        os.close(self.open_feed(nodes["fifo"][1]))  # a feed that came and went again; the next one is read too
         for kind, (node, _) in nodes.items():  # control: no feed, no fix
             self.no_gps_yet(node, kind)
         for _, feed in nodes.values():
@@ -105,6 +113,9 @@ class Gps(softnode.Case):
                 self.assertIn("[GPS]", date)
         # The line goes both ways: the pty's other side got the firmware's question and nothing else.
         side = nodes["pty"][1]
+        # The line has the speed this build gives MeshCom's GPS (GPS_BAUDRATE_SETFIX in platformio.ini); a
+        # new pty has 38400, and its other side shows what the node set.
+        self.assertEqual(termios.tcgetattr(side)[4:6], [termios.B9600] * 2)
         self.assertEqual(os.read(side, 4096) if select.select([side], [], [], 0)[0] else b"", QUESTION)
         # A FIFO is a feed to read only: opened for writing too it would hand the node its own question
         # back, and the firmware's line of what it read as the answer would show it.
