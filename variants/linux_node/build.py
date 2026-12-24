@@ -60,7 +60,7 @@ def without_warnings(env, node):
     flags = ["-w"]
     if "SparkFun u-blox GNSS" in node.srcnode().get_path():
         flags.append("-fpermissive")
-    return env.Object(node, CCFLAGS=env["CCFLAGS"] + flags)
+    return env.Object(node, CPPFLAGS=env.get("CPPFLAGS", []) + flags)
 
 
 def cable_program(env):
