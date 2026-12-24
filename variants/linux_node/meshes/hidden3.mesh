@@ -1,0 +1,35 @@
+# Three real MeshCom nodes, the outer two hidden from each other.
+# Call: run_mesh.py <this file> --dir <folder> -D bin=<dir of meshcom-air> -D node_bin=<path of
+# meshcom-node> -D seed=1 [--replay]. checks/air_links.py reads air.log of this mesh.
+#
+#   A ---- B ---- C        A and C both hear B and are heard by B; A and C do not hear each other.
+#
+# The link A-B is slow (a quarter of a second in each direction), the link C-B is not.
+# B hears A and C equally strong.
+# A hears B weaker than B hears A: every direction has its own signal values.
+seed 33
+node A
+node B start=2470
+node C start=5280
+link A > B delay=250 rssi=-83 snr=7
+link B > A delay=250 rssi=-97 snr=3
+link C B rssi=-83 snr=7
+
+until 60000
+run {node_bin} --dir={dir}/{node} --clock=sim:unix:{dir}/{node}.clock --radio=unix:{dir}/{node}.radio
+args A --seed={seed}01
+input A --setcall XX0AA-1
+input A --setinfo on
+args B --seed={seed}02
+input B --setcall XX0AB-1
+input B --setinfo on
+args C --seed={seed}03
+input C --setcall XX0AC-1
+input C --setinfo on
+
+expect 6 air.log UP
+expect 1+ air.log RX B from=A rssi_cdbm=-8300 snr_cdb=700
+expect 1+ air.log RX A from=B rssi_cdbm=-9700 snr_cdb=300
+expect 1+ air.log RX B from=C rssi_cdbm=-8300 snr_cdb=700
+expect 0 air.log RX C from=A
+expect 0 air.log RX A from=C

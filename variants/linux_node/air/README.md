@@ -20,7 +20,8 @@ file: the air reads its lines (seed, node, link: top of `src/layout.h`), the run
 `tools/run_mesh.py`), and the air refuses every line that is neither; `meshcom-air --mesh <file>` starts the air
 alone with the same file. `--replay` runs twice and fails on any difference. A node that says
 `[NET ]...network on` fails the run. Another `-D seed` gives another run. `meshes/`: `real2`, `real3`, `real5`,
-`real20` = two, three (a line), five (a line) and twenty real nodes.
+`real20` = two, three (a line), five (a line) and twenty real nodes; `hidden3` = three with a slow link and the
+outer two hidden from each other, read by `checks/air_links.py`.
 The run folder may lie anywhere. Under `/dev/shm` all that the nodes write stays in memory; the result is the
 same as on disk (`real20`: the same `air.log`).
 
