@@ -83,9 +83,9 @@ bool HardwareSerial::fill() {
         _held.erase(0, blank + 1);
     }
     if (port_air_us() / 1000 < _held_ms) return false;
-    _held_bytes = 0;
     _peeked = (uint8_t)_held[0];
     _held.erase(0, 1);
+    if (_held.empty()) _held_bytes = 0;
     return true;
 }
 

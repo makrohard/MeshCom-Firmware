@@ -135,6 +135,16 @@ static int console_scene() {
     return 0;
 }
 
+// The firmware has taken the first byte of a timed line when the node restarts: 0 when the input's place
+// is back at the line's start.
+static int restart_scene() {
+    Serial.begin(115200);
+    port_sleep_us(5000);
+    if (Serial.read() != 'a') return 1;
+    Serial.before_restart();
+    return lseek(STDIN_FILENO, 0, SEEK_CUR) == 0 ? 0 : 2;
+}
+
 // Writes into <folder>/got: node time and wall time at the start, then node time after a sleep of 2000 us.
 static int clock_scene() {
     std::ofstream got(std::filesystem::path(port_dir()) / "got");
@@ -156,12 +166,13 @@ static void fill_stderr() {
 
 // The node of a check: spin = one task never waits; turns = two tasks only hand the baton to each other;
 // sleep = every task sleeps. It ends with 0 after --for_s real seconds, unless the guard ends it before.
-// console = console_scene(), clock = clock_scene().
+// console = console_scene(), restart = restart_scene(), clock = clock_scene().
 static int scene(int argc, char **argv) {
     port_init(argc, argv);
     port_sched_start("main");
     std::string name = port_conf("scene", "");
     if (name == "console") _exit(console_scene());
+    if (name == "restart") _exit(restart_scene());
     if (name == "clock") _exit(clock_scene());
     if (port_conf_int("err_full", 0)) fill_stderr();
     if (name == "spin") port_task_create(spinner, nullptr, "spinner", 2);
@@ -262,6 +273,10 @@ static void test_console_lines_keep_their_order_and_a_line_whose_time_is_over_is
     TEST_ASSERT_EQUAL(0, node("con2", {"--scene=console", "--clock=sim", "--at=0,4,5"},
                               file_with("con2", "@5 a\n@5 b\nc\n@3 d\n")));
     TEST_ASSERT_EQUAL_STRING("0=;4=;5=a\nb\nc\nd\n;5001", file_of("con2", "got").c_str());
+}
+
+static void test_a_timed_line_the_firmware_has_begun_to_read_goes_back_whole_at_a_restart() {
+    TEST_ASSERT_EQUAL(0, node("con2r", {"--scene=restart", "--clock=sim"}, file_with("con2r", "@5 ab\n")));
 }
 
 static void test_a_simulated_clock_takes_a_timed_line_only_from_a_file() {
@@ -431,6 +446,7 @@ int main(int argc, char **args) {
     RUN_TEST(test_tasks_that_only_take_turns_are_alive);
     RUN_TEST(test_a_timed_console_line_is_held_to_its_time_and_then_read_whole);
     RUN_TEST(test_console_lines_keep_their_order_and_a_line_whose_time_is_over_is_read_at_once);
+    RUN_TEST(test_a_timed_line_the_firmware_has_begun_to_read_goes_back_whole_at_a_restart);
     RUN_TEST(test_a_simulated_clock_takes_a_timed_line_only_from_a_file);
     RUN_TEST(test_the_real_clock_takes_a_timed_line_from_a_pipe);
     RUN_TEST(test_a_line_without_a_time_is_read_from_a_pipe_under_a_simulated_clock);
