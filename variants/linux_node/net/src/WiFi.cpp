@@ -8,20 +8,12 @@
 #include <net/if.h>
 #include <netdb.h>
 #include <netinet/in.h>
-#include <signal.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
 WiFiClass WiFi;
 MDNSResponder MDNS;
-
-WiFiClass::WiFiClass()
-{
-    // The firmware sends on its sockets without MSG_NOSIGNAL (lwIP has no signals): a browser
-    // that closes early must end that one transfer, not the node.
-    signal(SIGPIPE, SIG_IGN);
-}
 
 void WiFiClass::fire(arduino_event_id_t id)
 {

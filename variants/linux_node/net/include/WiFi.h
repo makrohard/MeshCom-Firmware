@@ -61,8 +61,6 @@ public:
 
 class WiFiClass : public WiFiGenericClass {
 public:
-    WiFiClass();
-
     // Online state. Events reach the callbacks inside the call that causes them (no second thread).
     bool mode(wifi_mode_t m);
     wifi_mode_t getMode() { return _mode; }
