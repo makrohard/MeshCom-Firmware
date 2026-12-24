@@ -1,0 +1,9 @@
+# One Linux node and one cable's end: X stands for everything a real radio hears (a bridge, a board).
+# A cable cannot follow the simulated clock, so this file has no lines for tools/run_mesh.py:
+#   meshcom-air --mesh cable2.mesh --dir DIR --clock real
+#   meshcom-air-cable --a unix:DIR/X.radio --b <address of our bridge>
+# Read by checks/air_cable.py.
+seed 1
+node B
+node X cable
+link B X rssi=-83 snr=7

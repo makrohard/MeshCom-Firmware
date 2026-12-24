@@ -96,12 +96,14 @@ bool parse_layout(std::istream& in, Layout& out, std::string& err) {
             lay.seed = static_cast<uint64_t>(v);
         } else if (w[0] == "node") {
             double start_ms = 0;
-            if (w.size() < 2 || w.size() > 3 || !valid_name(w[1]) ||
-                (w.size() == 3 && (w[2].compare(0, 6, "start=") != 0 || !number(w[2].substr(6), 0, 86400000, start_ms))))
-                return fail("node wants one name of letters, digits, '_' or '-', then start=<ms> or nothing");
+            const bool cable = w.size() == 3 && w[2] == "cable";
+            if (w.size() < 2 || w.size() > 3 || !valid_name(w[1]) || (w.size() == 3 && !cable &&
+                (w[2].compare(0, 6, "start=") != 0 || !number(w[2].substr(6), 0, 86400000, start_ms))))
+                return fail("node wants one name of letters, digits, '_' or '-', then start=<ms>, cable or nothing");
             if (lay.index(w[1]) >= 0) return fail("node " + w[1] + " is named twice");
             lay.nodes.push_back(w[1]);
             lay.start_us.push_back(static_cast<uint64_t>(std::llround(start_ms * 1000)));
+            lay.cable_line.push_back(cable ? line_no : 0);
         } else if (w[0] == "link") {
             LinkLine ll{line_no, -1, -1, false, Link{}};
             size_t i = 1;

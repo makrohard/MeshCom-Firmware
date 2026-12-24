@@ -394,6 +394,13 @@ int main(int argc, char** argv) {
         std::fprintf(stderr, "air: %s: %s\n", layout_path.c_str(), err.c_str());
         return 2;
     }
+    for (int i = 0; clock == "sim" && i < layout.size(); ++i) {
+        if (!layout.cable_line[i]) continue;
+        std::fprintf(stderr, "air: %s: line %d: node %s is a cable's end; a cable cannot follow --clock sim, "
+                     "run this mesh with --clock real\n",
+                     layout_path.c_str(), layout.cable_line[i], layout.nodes[i].c_str());
+        return 2;
+    }
     std::ofstream log(log_path.empty() ? dir + "/air.log" : log_path, std::ios::trunc);
     if (!log) {
         std::fprintf(stderr, "air: cannot write the log in %s\n", dir.c_str());

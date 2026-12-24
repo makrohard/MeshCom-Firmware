@@ -3,11 +3,13 @@
 //   seed 42
 //   node A                                   one line per node
 //   node B start=7000                        this node is switched on 7 s after the air's start
+//   node X cable                             a cable's end (meshcom-air-cable): a bridge, a board
 //   link A B loss=0.1 delay=20 rssi=-95 snr=7.5     both directions
 //   link A > B rssi=-110                            one direction only
 //
 // loss is a share 0..1, delay and start are in ms, rssi in dBm, snr in dB. start works with
-// --clock sim only: the node's own clock begins at that time of the air. Two nodes with
+// --clock sim only: the node's own clock begins at that time of the air. A cable's end
+// cannot follow the air's clock: the air refuses such a file under --clock sim. Two nodes with
 // no link line do not hear each other. '#' starts a comment. The same file holds the lines
 // of tools/run_mesh.py (until, run, args, input, expect): the air skips a line that begins
 // with one of these five words and reads none of it. Any other line the parser does not
@@ -34,6 +36,7 @@ struct Layout {
     uint64_t seed = 1;
     std::vector<std::string> nodes;
     std::vector<uint64_t> start_us;  // per node: when it is switched on, air time
+    std::vector<int> cable_line;     // per node: the line that calls it a cable's end, 0 = it is none
     std::vector<Link> links;  // links[from * nodes.size() + to]
 
     int size() const { return static_cast<int>(nodes.size()); }

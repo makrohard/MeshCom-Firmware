@@ -91,6 +91,11 @@ void test_a_layout_gives_nodes_links_and_values_and_a_wrong_line_is_refused() {
     TEST_ASSERT_TRUE(late.start_us[0] == 0 && late.start_us[1] == 7000000);
     TEST_ASSERT_TRUE(layout_fails("node A begin=5\n", "line 1"));
     TEST_ASSERT_TRUE(layout_fails("node A start=soon\n", "line 1"));
+    const air::Layout wired = layout("node A\nnode X cable\n");  // a cable's end keeps its line number
+    TEST_ASSERT_TRUE(wired.cable_line[0] == 0 && wired.cable_line[1] == 2);
+    TEST_ASSERT_TRUE(layout_fails("node X cable start=5\n", "line 1"));
+    TEST_ASSERT_TRUE(layout_fails("node X start=5 cable\n", "line 1"));
+    TEST_ASSERT_TRUE(layout_fails("node X wire\n", "line 1"));
     TEST_ASSERT_TRUE(layout_fails("seed 1\n", "no node"));
     // One file for the air and the runner: the air skips a line of the runner's five words, read or not.
     const air::Layout mesh = layout("node A\nuntil 5\nrun x {y}\nargs A b\ninput A link A B\nexpect 1 air.log RX\n");

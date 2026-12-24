@@ -26,8 +26,10 @@ The run folder may lie anywhere. Under `/dev/shm` all that the nodes write stays
 same as on disk (`real20`: the same `air.log`).
 
 A real board in the simulated mesh: `meshcom-air-cable --a <socket of a mesh node> --b <our bridge>` (top
-of `src/cable.cpp`), air on `--clock real`. Not run with a bridge and a radio yet, and it has no check now (its
-old one ran against the prototype's stand-in node).
+of `src/cable.cpp`). The mesh file calls that node a cable's end (`node X cable`, as in `meshes/cable2.mesh`). A
+cable cannot follow the simulated clock: such a mesh runs under `--clock real`, and under `--clock sim` the air
+refuses it with one line (`checks/air_cable.py`). The cable itself has no check yet (its old one ran against the
+prototype's stand-in node), and it was not run with a radio.
 
 The one clock (rules: top of `src/main.cpp`): at one time the frames that end come first, in the order they
 were made; then the requests of every node that waits for that time are read, in the order of the `node` lines;
