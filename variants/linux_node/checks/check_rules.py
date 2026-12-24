@@ -36,6 +36,16 @@ class Paths(unittest.TestCase):
                          ["variants/linux_node/platformio.ini"])
 
 
+class FrameworkCopies(unittest.TestCase):
+    def test_a_copy_without_the_board_patch_is_named(self):
+        with tempfile.TemporaryDirectory() as folder:
+            for name in check.PATCHED_COPIES:
+                (Path(folder) / name).write_text("int a; /* MESHCOM-PATCH AE-02 */\n")
+            self.assertEqual(check.unpatched_copies(Path(folder)), [])
+            (Path(folder) / "WiFiUdp.cpp").write_text("int a; // as the package ships it\n")
+            self.assertEqual(check.unpatched_copies(Path(folder)), ["WiFiUdp.cpp"])
+
+
 class Sections(unittest.TestCase):
     THEIRS = ["[platformio]\n[env]\n[esp32]\n[env:native_extradio]\n", "[env:E22-DevKitC]\n"]
 

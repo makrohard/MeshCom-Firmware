@@ -2,9 +2,9 @@
 
 linux_node
 1. The ESP32 Arduino core's own files (String, Print, Stream, IPAddress, WiFiClient, WiFiServer, WiFiUDP,
-   FS.h) are copied, file by file and unchanged, from the framework package into the build folder and built
-   there. The package's folders are never put on the include path: its Arduino.h and its other headers would
-   hide this folder's.
+   FS.h) are copied file by file from the framework package into the build folder, patched there as
+   MeshCom's board builds patch the package itself (tools/arduino_esp32_patch.py; ours never touches it),
+   and built. The package's folders are never on the include path: its headers would hide this folder's.
 2. The fetched libraries are not ours to read: their warnings are off. One of them, written for newlib's
    strchr(), needs -fpermissive against glibc's. MeshCom's own files and ours keep their warnings.
 3. The program is called meshcom-node.
@@ -18,7 +18,7 @@ native_softnode
 6. The store's unit checks use Preferences, and that speaks String: the framework's String, Print and
    Stream files are copied as in 1 and built into the unit programs.
 """
-import shutil
+import importlib.util
 from pathlib import Path
 
 Import("env")  # noqa: F821  (SCons builtin)
@@ -39,13 +39,19 @@ FRAMEWORK_FILES = {
 
 def copy_framework_files(env):
     package = Path(env.PioPlatform().get_package_dir("framework-arduinoespressif32"))
+    # The same text whether or not a board build has patched the package in this PlatformIO folder before.
+    spec = importlib.util.spec_from_file_location("p", env.subst("$PROJECT_DIR/tools/arduino_esp32_patch.py"))
+    board = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(board)
+    patches = {path: patch for _, path, patch in board.PATCHES}
     copy = Path(env.subst("$BUILD_DIR")) / "arduino-esp32"
     copy.mkdir(parents=True, exist_ok=True)
     for folder, names in FRAMEWORK_FILES.items():
         for name in names:
-            source, target = package / folder / name, copy / name
-            if not target.exists() or target.read_bytes() != source.read_bytes():
-                shutil.copyfile(source, target)
+            text = (package / folder / name).read_text()
+            text = patches.get(f"{folder}/{name}", str)(text)  # str: a file without a patch stays as it is
+            if not (copy / name).exists() or (copy / name).read_text() != text:
+                (copy / name).write_text(text)
     return copy
 
 

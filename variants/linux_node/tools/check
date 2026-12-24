@@ -5,9 +5,9 @@
 
 quick, on every commit: this repository holds only new paths of MeshCom's tree; its platformio.ini adds
 only environments of its own; the size ceilings; no part but the core reads the PC's clock or random
-source; node, air and unit checks build in MeshCom's own way; the proofs on the built node (the moved
-scripts of the prototype and every checks/*.py); and at the end MeshCom's checkout is unchanged but for
-our paths.
+source; node, air and unit checks build in MeshCom's own way; the framework files the node copies carry
+the patches of MeshCom's board builds; the proofs on the built node (the moved scripts of the prototype
+and every checks/*.py); and at the end MeshCom's checkout is unchanged but for our paths.
 full, on every move of the pin: quick, then one of MeshCom's own board environments still builds with
 our folder in its tree, and with --bridge the node against the real bridge.
 
@@ -32,6 +32,8 @@ OUR_SECTIONS = r"env:(linux_\w+|native_softnode)"
 NODE_PARTS_OUTSIDE_CORE = ("net", "store", "radio")
 PC_CLOCK_OR_RANDOM = r"clock_gettime|std::chrono|random_device|getrandom|urandom|arc4random"
 THEIR_BOARD = "E22-DevKitC"  # the board environment `full` builds beside ours
+# The copied framework files that MeshCom's board builds patch (build.py, point 1), and the patches' mark.
+PATCHED_COPIES, PATCH_MARK = ("WiFiClient.cpp", "WiFiUdp.cpp"), "MESHCOM-PATCH"
 
 
 def git(repo, *args):
@@ -78,6 +80,11 @@ def changed_theirs(firmware):
     """Lines of `git status` in MeshCom's checkout that are not new paths of ours."""
     status = git(firmware, "status", "--porcelain", "--untracked-files=all").splitlines()
     return [line for line in status if not (line.startswith("?? ") and line[3:].strip('"').startswith(OURS))]
+
+
+def unpatched_copies(copy):
+    """The copied framework files without the mark of MeshCom's board patches."""
+    return [name for name in PATCHED_COPIES if PATCH_MARK not in (copy / name).read_text()]
 
 
 def overlay(repo, firmware, files):
@@ -162,6 +169,8 @@ def main():
         ours = firmware / "variants/linux_node"
         node = firmware / ".pio/build/linux_node/meshcom-node"
         air = firmware / ".pio/build/linux_air"
+        run.step("the node's copies of the framework files carry MeshCom's board patches",
+                 unpatched_copies(node.parent / "arduino-esp32"))
         run.command("GPS in the node", [ours / "checks/core/gps.sh", node, work / "gps"])
         for nodes in (2, 20):
             run.command(f"replay of {nodes} nodes", [
