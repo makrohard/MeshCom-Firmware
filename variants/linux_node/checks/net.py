@@ -159,6 +159,29 @@ class Net(softnode.Case):
         with self.assertRaises(BlockingIOError, msg="a replay node sent to the listener"):
             listener.recvfrom(2000)
 
+    def test_a_radio_over_tcp_with_the_network_off_ends_the_node_with_its_reason(self):
+        # A stand-in radio listens on TCP. A replay node has its network off and cannot reach it: the node
+        # says so in one line that names the setting, and ends as for any setting that cannot work (64).
+        # Control: the same node with net_off=0 comes to the radio and stays up.
+        radio = socket.create_server((softnode.address(2), 0))
+        self.addCleanup(radio.close)
+        target = "--radio=tcp:%s:%d" % radio.getsockname()
+
+        off = self.start("off", f"--net_addr={softnode.address(1)}", "--clock=sim", target)
+        # The line comes at the node's first network call, the end right after it.
+        self.assertTrue(self.wait_line("off.err", "not starting", 30), "the node did not say why it cannot start")
+        self.assertEqual(off.wait(timeout=10), 64)
+        self.assertEqual(net_lines(self, "off"), ["[NET ]...network off", "[NET ]...radio=tcp: needs the "
+                         "network: set net_off=0, or use radio=unix:<path>; not starting"])
+        radio.setblocking(False)
+        with self.assertRaises(BlockingIOError, msg="a node with the network off came to the radio"):
+            radio.accept()
+
+        on = self.node("on", softnode.address(1), softnode.free_port(), "--clock=sim", "--net_off=0", target)
+        radio.settimeout(30)
+        radio.accept()[0].close()
+        self.assertIsNone(on.poll(), "control: the node ended with the network on")
+        self.assertEqual(net_lines(self, "on"), ["[NET ]...network on"])
 
     @unittest.skipUnless(softnode.FULL, "full set only: waits of about a minute")
     def test_a_silent_name_server_holds_the_node_for_seconds_only(self):

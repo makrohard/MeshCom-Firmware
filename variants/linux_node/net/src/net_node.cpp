@@ -37,6 +37,13 @@ int net_node_off(void)
         // Both lines are matched whole by checks/net.py and by the mesh runner (tools/run_mesh.py), which
         // fails a replay whose node says "on".
         fprintf(stderr, "[NET ]...network %s\n", off ? "off" : "on");
+        // A radio over TCP cannot be reached with the network off. Without this line the node would run
+        // on with a radio that never connects; it ends as the radio part does for a setting it refuses.
+        if (off && strncmp(port_conf("radio", ""), "tcp:", 4) == 0) {
+            fprintf(stderr, "[NET ]...radio=tcp: needs the network: set net_off=0, or use radio=unix:<path>; "
+                            "not starting\n");
+            exit(64);
+        }
         // While the C library waits for a name server the whole node waits, by default 5 s and once
         // more per name. One second, once, unless the user set RES_OPTIONS. The library reads it at
         // its first lookup, and net_node_lookup() comes through here before that.
