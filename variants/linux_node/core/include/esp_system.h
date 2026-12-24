@@ -26,7 +26,6 @@ uint32_t esp_get_minimum_free_heap_size(void);
 uint32_t esp_random(void);
 void esp_fill_random(void *buf, size_t len);
 esp_err_t esp_read_mac(uint8_t *mac, esp_mac_type_t type);
-esp_err_t esp_efuse_mac_get_default(uint8_t *mac);
 int64_t esp_timer_get_time(void);
 
 #ifdef __cplusplus

@@ -10,7 +10,7 @@ MeshCom that uses one more name fails the build with that name; the answer is on
 ## Works as on the board
 - `setup()` and `loop()`, tasks, queues, semaphores, mutexes, `delay`, `millis`, `micros`, wall time,
   `random`, `esp_random`: real, on one clock and one seed per node. FreeRTOS task notifications, software
-  timers and event groups are not there: this firmware version uses none.
+  timers, counting semaphores and event groups are not there: this firmware version uses none.
 - `Serial`: the console on stdin and stdout. `Serial1`, `Serial2`: a device, FIFO or file named by
   `serial1=<path>` / `serial2=<path>`; a real line is set to raw bytes at the firmware's speed and is
   written to as well, a FIFO or file is only read.

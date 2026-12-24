@@ -37,7 +37,6 @@ void ledcDetachPin(uint8_t) {}
 void ledcWrite(uint8_t, uint32_t) {}
 uint32_t ledcWriteTone(uint8_t, uint32_t freq) { return freq; }
 bool psramFound(void) { return false; }
-float temperatureRead(void) { return 0; }
 uint32_t getCpuFrequencyMhz(void) { return 240; }
 bool setCpuFrequencyMhz(uint32_t) { return true; }
 

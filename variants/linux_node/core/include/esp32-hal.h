@@ -68,7 +68,6 @@ void ledcDetachPin(uint8_t pin);
 void ledcWrite(uint8_t channel, uint32_t duty);
 uint32_t ledcWriteTone(uint8_t channel, uint32_t freq);
 bool psramFound(void);
-float temperatureRead(void);
 uint32_t getCpuFrequencyMhz(void);
 bool setCpuFrequencyMhz(uint32_t mhz);
 

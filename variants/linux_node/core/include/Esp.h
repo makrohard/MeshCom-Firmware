@@ -5,7 +5,6 @@
 class EspClass {
   public:
     void restart();
-    uint32_t getHeapSize();
     uint32_t getFreeHeap();
     uint32_t getMinFreeHeap();
     uint32_t getMaxAllocHeap();

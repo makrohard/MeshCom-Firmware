@@ -55,7 +55,6 @@ TaskHandle_t xTaskGetIdleTaskHandleForCPU(UBaseType_t cpu);
 TaskHandle_t xTaskGetHandle(const char *name);
 const char *pcTaskGetName(TaskHandle_t task);
 UBaseType_t uxTaskGetStackHighWaterMark(TaskHandle_t task);
-UBaseType_t uxTaskPriorityGet(TaskHandle_t task);
 UBaseType_t uxTaskGetNumberOfTasks(void);
 #define vTaskSuspendAll() ((void)0)
 #define xTaskResumeAll() (pdFALSE)
@@ -65,11 +64,9 @@ QueueHandle_t xQueueCreate(UBaseType_t length, UBaseType_t item_size);
 void vQueueDelete(QueueHandle_t queue);
 BaseType_t xQueueSend(QueueHandle_t queue, const void *item, TickType_t ticks);
 BaseType_t xQueueReceive(QueueHandle_t queue, void *item, TickType_t ticks);
-UBaseType_t uxQueueMessagesWaiting(QueueHandle_t queue);
 
 SemaphoreHandle_t xSemaphoreCreateMutex(void);
 SemaphoreHandle_t xSemaphoreCreateBinary(void);
-SemaphoreHandle_t xSemaphoreCreateCounting(UBaseType_t max_count, UBaseType_t initial_count);
 #define xSemaphoreTake(sem, ticks) xQueueReceive(sem, 0, ticks)
 #define xSemaphoreGive(sem) xQueueSend(sem, 0, 0)
 #define vSemaphoreDelete(sem) vQueueDelete(sem)

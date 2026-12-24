@@ -16,7 +16,6 @@ size_t heap_or_none(uint32_t caps) { return (caps & MALLOC_CAP_SPIRAM) ? 0 : kFr
 EspClass ESP;
 
 void EspClass::restart() { port_restart(); }
-uint32_t EspClass::getHeapSize() { return kFreeHeap; }
 uint32_t EspClass::getFreeHeap() { return kFreeHeap; }
 uint32_t EspClass::getMinFreeHeap() { return kFreeHeap; }
 uint32_t EspClass::getMaxAllocHeap() { return kFreeHeap; }
@@ -44,7 +43,6 @@ uint32_t esp_get_minimum_free_heap_size(void) { return kFreeHeap; }
 uint32_t esp_random(void) { return port_random_u32(); }
 void esp_fill_random(void *buf, size_t len) { port_random_bytes(buf, len); }
 esp_err_t esp_read_mac(uint8_t *mac, esp_mac_type_t) { port_mac(mac); return ESP_OK; }
-esp_err_t esp_efuse_mac_get_default(uint8_t *mac) { port_mac(mac); return ESP_OK; }
 int64_t esp_timer_get_time(void) { return (int64_t)port_now_us(); }
 size_t heap_caps_get_free_size(uint32_t caps) { return heap_or_none(caps); }
 size_t heap_caps_get_minimum_free_size(uint32_t caps) { return heap_or_none(caps); }

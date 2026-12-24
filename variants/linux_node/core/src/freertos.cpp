@@ -53,7 +53,6 @@ TaskHandle_t xTaskGetIdleTaskHandleForCPU(UBaseType_t) { return nullptr; }
 TaskHandle_t xTaskGetHandle(const char *) { return nullptr; }
 const char *pcTaskGetName(TaskHandle_t task) { return port_task_name(task); }
 UBaseType_t uxTaskGetStackHighWaterMark(TaskHandle_t) { return 8192; }  // Linux grows task stacks itself
-UBaseType_t uxTaskPriorityGet(TaskHandle_t) { return 1; }
 UBaseType_t uxTaskGetNumberOfTasks(void) { return (UBaseType_t)port_task_count(); }
 
 QueueHandle_t xQueueCreate(UBaseType_t length, UBaseType_t item_size) { return new_queue(length, item_size, 0); }
@@ -84,12 +83,7 @@ BaseType_t xQueueReceive(QueueHandle_t q, void *item, TickType_t ticks) {
     return pdTRUE;
 }
 
-UBaseType_t uxQueueMessagesWaiting(QueueHandle_t q) { return (UBaseType_t)q->count; }
-
 SemaphoreHandle_t xSemaphoreCreateMutex(void) { return new_queue(1, 0, 1); }
 SemaphoreHandle_t xSemaphoreCreateBinary(void) { return new_queue(1, 0, 0); }
-SemaphoreHandle_t xSemaphoreCreateCounting(UBaseType_t max_count, UBaseType_t initial_count) {
-    return new_queue(max_count, 0, initial_count);
-}
 
 }  // extern "C"
