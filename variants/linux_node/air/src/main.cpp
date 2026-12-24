@@ -72,16 +72,30 @@ uint64_t monotonic_us() {
 int listen_unix(const std::string& path) {
     sockaddr_un addr{};
     addr.sun_family = AF_UNIX;
-    if (path.size() >= sizeof(addr.sun_path)) return -1;
+    if (path.size() >= sizeof(addr.sun_path)) {
+        errno = ENAMETOOLONG;
+        return -1;
+    }
     std::strcpy(addr.sun_path, path.c_str());
     ::unlink(path.c_str());
     const int fd = ::socket(AF_UNIX, SOCK_STREAM | SOCK_NONBLOCK | SOCK_CLOEXEC, 0);
     if (fd < 0) return -1;
     if (::bind(fd, reinterpret_cast<sockaddr*>(&addr), sizeof(addr)) != 0 || ::listen(fd, 4) != 0) {
+        const int why = errno;
         ::close(fd);
+        errno = why;
         return -1;
     }
     return fd;
+}
+
+// The error text for a listen_unix() that just failed. A path that is too long gets its own words: the
+// way out is to start the air in that folder with --dir . (as tools/run_mesh.py does).
+std::string no_socket(const std::string& path) {
+    const size_t most = sizeof(sockaddr_un{}.sun_path) - 1;
+    return "cannot make the socket " + path + ": " +
+           (errno == ENAMETOOLONG ? "its path is longer than " + std::to_string(most) + " characters"
+                                  : std::string(std::strerror(errno)));
 }
 
 int listen_tcp(uint16_t& port) {  // 127.0.0.1, a free port
@@ -136,12 +150,12 @@ public:
             p.backend = std::make_unique<air::SimBackend>(air_, i, clock_);
             const std::string base = dir_ + "/" + p.name;
             if ((p.radio_listen[0] = listen_unix(base + ".radio")) < 0) {
-                err = "cannot make the socket " + base + ".radio";
+                err = no_socket(base + ".radio");
                 return false;
             }
             if (sim_) {
                 if ((p.clock_listen = listen_unix(base + ".clock")) < 0) {
-                    err = "cannot make the socket " + base + ".clock";
+                    err = no_socket(base + ".clock");
                     return false;
                 }
             } else {

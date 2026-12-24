@@ -1,6 +1,6 @@
 """Proofs of the mesh runner and the one mesh file, on real nodes: the good mesh passes twice alike,
 and every control is meshes/real2.mesh with one thing broken, which the runner must find and name.
-A check starts nothing but the runner, with a time limit."""
+A check starts nothing but the runner, with a time limit; one starts the air alone."""
 import subprocess
 import sys
 import unittest
@@ -55,6 +55,20 @@ class Runner(Mesh):
         self.assertGreater(len(str(self.work / folder / "run/A.radio")), 107, "longer than a socket's path may be")
         code, said = self.run_mesh(REAL2, folder=folder)
         self.assertEqual(code, 0, said)
+
+    def test_the_air_started_alone_says_why_it_cannot_make_a_socket(self):
+        (self.work / "test.mesh").write_text(REAL2, encoding="utf-8")
+        long = self.work / "/".join(["a-folder-with-a-long-name-0123456789"] * 4)
+        long.mkdir(parents=True)
+        (self.work / "taken/A.radio").mkdir(parents=True)  # a folder where the socket would be
+        reasons = ((long, "its path is longer than 107 characters"), (self.work / "taken", "Address already in use"))
+        for folder, why in reasons:
+            with self.subTest(why):
+                done = subprocess.run(
+                    [Path(softnode.AIR) / "meshcom-air", "--mesh", self.work / "test.mesh", "--dir", folder,
+                     "--clock", "sim", "--until", "1"], capture_output=True, text=True, timeout=60)
+                self.assertEqual(done.returncode, 2, done.stderr)
+                self.assertIn(f"cannot make the socket {folder}/A.radio: {why}", done.stderr)
 
     def test_a_wrong_line_fails_the_run_and_names_file_and_line(self):
         wrong = (  # the good line, the wrong one, who refuses it, with which words
