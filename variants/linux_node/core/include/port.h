@@ -11,6 +11,7 @@
  *   - code runs only inside the node's tasks: exactly one task runs at a time and it is switched only
  *     where it waits (delay, queue, semaphore, yield). No own threads that call into the firmware.
  *     While a task sits in a system call (a name lookup, a socket) the whole node waits.
+ *   - the core ignores SIGPIPE: a send or write to a side that is gone returns -1, a part sets no signal.
  */
 #pragma once
 #include <stddef.h>

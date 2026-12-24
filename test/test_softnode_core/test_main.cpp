@@ -4,6 +4,7 @@
 // A check that needs a node of its own starts this program again with --scene=<name> (see scene()).
 #include <unity.h>
 
+#include <cerrno>
 #include <chrono>
 #include <cstdio>
 #include <cstring>
@@ -145,6 +146,12 @@ static int restart_scene() {
     return lseek(STDIN_FILENO, 0, SEEK_CUR) == 0 ? 0 : 2;
 }
 
+// 0 when a write to a pipe that nobody reads fails; without the core's signal line it ends the node.
+static int pipe_scene() {
+    int ends[2];
+    return pipe(ends) == 0 && close(ends[0]) == 0 && write(ends[1], "x", 1) < 0 && errno == EPIPE ? 0 : 1;
+}
+
 // Writes into <folder>/got: node time and wall time at the start, then node time after a sleep of 2000 us.
 static int clock_scene() {
     std::ofstream got(std::filesystem::path(port_dir()) / "got");
@@ -166,7 +173,7 @@ static void fill_stderr() {
 
 // The node of a check: spin = one task never waits; turns = two tasks only hand the baton to each other;
 // sleep = every task sleeps. It ends with 0 after --for_s real seconds, unless the guard ends it before.
-// console = console_scene(), restart = restart_scene(), clock = clock_scene().
+// console = console_scene(), restart = restart_scene(), clock = clock_scene(), pipe = pipe_scene().
 static int scene(int argc, char **argv) {
     port_init(argc, argv);
     port_sched_start("main");
@@ -174,6 +181,7 @@ static int scene(int argc, char **argv) {
     if (name == "console") _exit(console_scene());
     if (name == "restart") _exit(restart_scene());
     if (name == "clock") _exit(clock_scene());
+    if (name == "pipe") _exit(pipe_scene());
     if (port_conf_int("err_full", 0)) fill_stderr();
     if (name == "spin") port_task_create(spinner, nullptr, "spinner", 2);
     if (name == "turns") {
@@ -193,6 +201,7 @@ static pid_t node_start(const char *folder, std::vector<std::string> args, int i
         std::vector<char *> argv;
         for (std::string &arg : args) argv.push_back(arg.data());
         argv.push_back(nullptr);
+        signal(SIGPIPE, SIG_DFL);  // as a shell starts a program, whatever started this check
         if ((in < 0 || dup2(in, STDIN_FILENO) == STDIN_FILENO) && freopen((dir / "err").c_str(), "w", stderr))
             execv("/proc/self/exe", argv.data());
         return 98;
@@ -244,6 +253,10 @@ static void test_a_simulated_clock_has_no_guard() {
 
 static void test_tasks_that_only_take_turns_are_alive() {
     TEST_ASSERT_EQUAL(0, node("hang6", {"--scene=turns", "--for_s=5", "--hang_s=2"}));
+}
+
+static void test_a_write_to_a_pipe_that_nobody_reads_fails_and_the_node_stays() {
+    TEST_ASSERT_EQUAL(0, node("pipe", {"--scene=pipe"}));
 }
 
 // ---- console lines at a given time: every check is a node of its own, its standard input made here ----
@@ -444,6 +457,7 @@ int main(int argc, char **args) {
     RUN_TEST(test_hang_s_0_is_no_guard);
     RUN_TEST(test_a_simulated_clock_has_no_guard);
     RUN_TEST(test_tasks_that_only_take_turns_are_alive);
+    RUN_TEST(test_a_write_to_a_pipe_that_nobody_reads_fails_and_the_node_stays);
     RUN_TEST(test_a_timed_console_line_is_held_to_its_time_and_then_read_whole);
     RUN_TEST(test_console_lines_keep_their_order_and_a_line_whose_time_is_over_is_read_at_once);
     RUN_TEST(test_a_timed_line_the_firmware_has_begun_to_read_goes_back_whole_at_a_restart);

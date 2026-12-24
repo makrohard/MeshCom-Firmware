@@ -3,6 +3,7 @@
 #include "HardwareSerial.h"
 
 #include <cerrno>
+#include <csignal>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -72,6 +73,8 @@ __attribute__((constructor(101))) static void use_utc(void) {
 }
 
 void port_init(int argc, char **argv) {
+    // A browser that closes early, an air or a bridge that went away: that send fails, the node stays.
+    signal(SIGPIPE, SIG_IGN);
     g_argv = argv;
     for (int i = 1; i < argc; i++) {
         if (strncmp(argv[i], "--", 2) != 0) usage("arguments are --key=value");
