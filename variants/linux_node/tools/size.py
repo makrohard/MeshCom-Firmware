@@ -4,7 +4,7 @@
   variants/linux_node/tools/size.py
 
 Counted are the lines of every .h, .cpp, .py and .ini file below variants/linux_node and of tools/check,
-without checks/, meshes/ and third_party/. Every such file belongs to exactly one row; a file in no row fails the count,
+without checks/ and meshes/. Every such file belongs to exactly one row; a file in no row fails the count,
 so a new folder cannot grow unseen. A row that passes its ceiling is not answered by a higher number
 here: stop, look for the simpler way, report.
 """
@@ -13,7 +13,7 @@ from pathlib import Path
 
 FOLDER = Path(__file__).resolve().parents[1]
 COUNTED = (".h", ".cpp", ".py", ".ini")
-LEFT_OUT = ("checks", "meshes", "third_party")
+LEFT_OUT = ("checks", "meshes")
 # row: (ceiling or None, the paths it holds, relative to variants/linux_node)
 ROWS = {
     "core": (1850, ("core/", "configuration.h")),

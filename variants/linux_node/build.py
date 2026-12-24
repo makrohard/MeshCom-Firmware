@@ -12,11 +12,12 @@ linux_node
 linux_air
 4. The program is called meshcom-air, and the environment builds a second one, meshcom-air-cable: the
    cable's own file with MeshCom's client side of the radio protocol (lib/external_radio_*).
-5. The bridge's files under third_party are not ours to read either: their warnings are off.
+5. The bridge's files come from its repository at the commit the file PIN names, fetched once by
+   tools/fetch_pin.py into .pio/pins/bridge. They are not ours to read either: their warnings are off.
 
 native_softnode
 6. The store's unit checks use Preferences, and that speaks String: the framework's String, Print and
-   Stream files are copied as in 1 and built into the unit programs.
+   Stream files are copied as in 1 and built into the unit programs. The air's need the bridge's files as in 5.
 """
 import importlib.util
 from pathlib import Path
@@ -77,16 +78,29 @@ def cable_program(env):
     return cable.Program("$BUILD_DIR/meshcom-air-cable", objects)
 
 
+def bridge_files(env, sources):
+    ours = Path(env.subst("$PROJECT_DIR")) / "variants/linux_node"
+    pin = next(line.split()[1:] for line in (ours / "PIN").read_text().splitlines() if line[:7] == "bridge ")
+    folder = Path(env.subst("$PROJECT_WORKSPACE_DIR")) / "pins/bridge"
+    if env.Execute(f'"$PYTHONEXE" "{ours}/tools/fetch_pin.py" {pin[0]} {pin[1]} "{folder}"'):
+        env.Exit(1)
+    env.Append(CPPPATH=[str(folder / "src"), str(folder / "third_party/external_radio_protocol")])
+    env.BuildSources("$BUILD_DIR/bridge", str(folder), "-<*> " + sources)
+
+
 if env["PIOENV"] == "linux_node":  # noqa: F821
     env.AddBuildMiddleware(without_warnings, "*/libdeps/*")  # noqa: F821
     copy = copy_framework_files(env)  # noqa: F821
     env.Append(LIBS=[env.BuildLibrary(str(copy / "build"), str(copy))])  # noqa: F821
     env.Replace(PROGNAME="meshcom-node")  # noqa: F821
 elif env["PIOENV"] == "linux_air":  # noqa: F821
-    env.AddBuildMiddleware(without_warnings, "*/third_party/*")  # noqa: F821
+    env.AddBuildMiddleware(without_warnings, "*/pins/*")  # noqa: F821
     env.Replace(PROGNAME="meshcom-air")  # noqa: F821
-    Default(cable_program(env))  # noqa: F821
+    Default(cable_program(env))  # noqa: F821  (first: the cable must not get the bridge's include path)
+    bridge_files(env, "+<src/auth/> +<src/xr/xr_session.cpp> +<src/xr/xr_connection.cpp> "  # noqa: F821
+                      "+<src/util/log.cpp> +<src/backend/loraham/loraham_airtime.cpp> +<third_party/>")
 else:
     copy = copy_framework_files(env)  # noqa: F821
     env.BuildSources(str(copy / "build"), str(copy),  # noqa: F821
                      "-<*> +<WString.cpp> +<stdlib_noniso.c> +<Print.cpp> +<Stream.cpp>")
+    bridge_files(env, "+<src/backend/loraham/loraham_airtime.cpp>")  # noqa: F821

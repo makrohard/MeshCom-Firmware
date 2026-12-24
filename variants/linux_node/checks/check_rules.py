@@ -175,11 +175,11 @@ class Size(unittest.TestCase):
             (folder / name).write_text("x\n" * lines)
         return size.count(folder)
 
-    def test_lines_are_counted_per_row_without_checks_meshes_and_outside_code(self):
+    def test_lines_are_counted_per_row_without_checks_and_meshes(self):
         with tempfile.TemporaryDirectory() as folder:
             lines, homeless = self.tree(Path(folder), {
                 "core/src/a.cpp": 10, "core/include/a.h": 5, "configuration.h": 2, "core/STUBS.md": 99,
-                "checks/core/t.py": 99, "meshes/m.py": 99, "air/third_party/b/c.cpp": 99, "air/src/air.cpp": 7,
+                "checks/core/t.py": 99, "meshes/m.py": 99, "air/src/air.cpp": 7,
                 "platformio.ini": 3, "build.py": 4, "tools/check": 6, "tools/size.py": 1})
             self.assertEqual((lines["core"], lines["air and cable"], lines["build"], lines["check tools"]),
                              (17, 7, 7, 7))

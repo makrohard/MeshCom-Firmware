@@ -11,7 +11,8 @@ In a checkout of MeshCom that holds these two paths:
     pio run -e linux_node -e linux_air     # .pio/build/linux_node/meshcom-node, .pio/build/linux_air/meshcom-air
     pio test -e native_softnode            # the unit checks
 
-Needs GCC, PlatformIO, and the development files of Mbed TLS and OpenSSL (libcrypto).
+Needs GCC, PlatformIO, git, and the development files of Mbed TLS and OpenSSL (libcrypto). The first build of
+the air or of the unit checks fetches our bridge's sources at the commit in `PIN` (`air/LICENCES.md`).
 
 ## Start a node
     meshcom-node --dir=<folder> [--seed=<n>] [--clock=real|sim|sim:unix:<path>] [--<key>=<value> ...]
@@ -29,7 +30,7 @@ seconds in a row writes `node: task <name> has not let go for <n> s` and ends wi
 | `store/` | saved settings and files in the node's folder |
 | `radio/` | the node's side of the radio line (MeshCom's external-radio backend); `radio/SEAM.md` |
 | `air/` | the simulated air and the cable to a real bridge |
-| `tools/` | `check`, `size.py`, and `run_mesh.py`, which runs a mesh from one text file of `meshes/` |
+| `tools/` | `check`, `size.py`, `run_mesh.py`, which runs a mesh from one text file of `meshes/`, and `fetch_pin.py`, which fetches a pinned commit for the build |
 | `checks/` | the proofs `tools/check` runs |
 | `platformio.ini`, `build.py`, `configuration.h` | the three environments, what they need beyond the ini, the board profile |
 
