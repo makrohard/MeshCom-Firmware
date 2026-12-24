@@ -48,6 +48,7 @@ Exit code: 0 = all held, 1 = a check failed or a program failed, 2 = bad call or
 """
 import argparse
 import os
+import random
 import re
 import select
 import shlex
@@ -265,8 +266,8 @@ def main():
         if attempt == 1:
             shutil.rmtree(first_dir, ignore_errors=True)
             os.rename(run_dir, first_dir)
-            os.environ["TZ"] = "Pacific/Kiritimati"  # 14 hours ahead of UTC: another date too
-            os.sched_setaffinity(0, {min(os.sched_getaffinity(0))})  # and one core
+            os.environ["TZ"] = "<+14>-14"  # 14 hours ahead of UTC, in a form that needs no zone files
+            os.sched_setaffinity(0, {random.choice(list(os.sched_getaffinity(0)))})  # and one core, any
         started = time.monotonic()
         failures = run_once(test, air, run_dir, names, args.limit)
         print(f"run {attempt + 1}: {test['until'] / 1000:g} simulated seconds in "
