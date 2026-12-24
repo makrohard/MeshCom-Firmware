@@ -188,6 +188,13 @@ void test_the_first_of_overlapping_frames_arrives_if_it_is_6_db_stronger() {
     TEST_ASSERT_TRUE(same.send("A", 0) && same.send("C", 100000));
     same.run();
     TEST_ASSERT_TRUE(arrived(same, "A") && collided(same, "C") && same.got.count(1) == 1);
+
+    // What counts is how strong B reads each sender, not how strong the senders read B: the ways back differ.
+    World oneway("node A\nnode B\nnode C\nlink A > B rssi=-90\nlink B > A rssi=-110\n"
+                 "link C > B rssi=-96\nlink B > C rssi=-80\n");
+    TEST_ASSERT_TRUE(oneway.send("A", 0) && oneway.send("C", 100000));
+    oneway.run();
+    TEST_ASSERT_TRUE(arrived(oneway, "A") && collided(oneway, "C") && oneway.got.count(1) == 1);
 }
 
 void test_a_node_that_hears_a_frame_finds_the_channel_busy() {
