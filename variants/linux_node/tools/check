@@ -20,6 +20,7 @@ import argparse
 import os
 import re
 import shutil
+import signal
 import subprocess
 import sys
 from pathlib import Path
@@ -34,6 +35,9 @@ PC_CLOCK_OR_RANDOM = r"clock_gettime|std::chrono|random_device|getrandom|urandom
 THEIR_BOARD = "E22-DevKitC"  # the board environment `full` builds beside ours
 # The copied framework files that MeshCom's board builds patch (build.py, point 1), and the patches' mark.
 PATCHED_COPIES, PATCH_MARK = ("WiFiClient.cpp", "WiFiUdp.cpp"), "MESHCOM-PATCH"
+# Real seconds one check program may take: no check waits for ever on a program that hangs. A build may
+# fetch its tools first; a replay is two runs of the runner, each with the runner's own limit of 300 s.
+LIMIT, REPLAY_LIMIT, BUILD_LIMIT = 300, 900, 3600
 
 
 def git(repo, *args):
@@ -108,13 +112,22 @@ class Run:
         self.failed += bool(faults)
         return not faults
 
-    def command(self, name, command, cwd=None, env=None):
-        """A check that is a program: good when it ends with 0; its output goes to DIR/<name>.log."""
+    def command(self, name, command, cwd=None, env=None, limit=LIMIT):
+        """A check that is a program: good when it ends with 0 within `limit` seconds; its output goes to
+        DIR/<name>.log. A program over its limit is stopped with everything it started."""
         log = self.work / (name.replace(" ", "-") + ".log")
         with open(log, "w") as out:
-            code = subprocess.run([str(word) for word in command], cwd=cwd, stdout=out, stderr=subprocess.STDOUT,
-                                  stdin=subprocess.DEVNULL, env=env).returncode
-        return self.step(name, [] if code == 0 else [f"exit {code}, see {log}"])
+            child = subprocess.Popen([str(word) for word in command], cwd=cwd, stdout=out, env=env,
+                                     stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, start_new_session=True)
+            try:
+                end = f"exit {child.wait(timeout=limit)}"
+            except BaseException as stop:  # over the limit, or the check itself is being stopped
+                os.killpg(child.pid, signal.SIGKILL)
+                child.wait()
+                if not isinstance(stop, subprocess.TimeoutExpired):
+                    raise
+                end = f"no end after {limit} s, stopped"
+        return self.step(name, [] if end == "exit 0" else [f"{end}, see {log}"])
 
 
 def main():
@@ -156,7 +169,8 @@ def main():
     # 2. Build in MeshCom's own way. One call for node and air: a changed platformio.ini empties every
     #    build folder.
     overlay(REPO, firmware, files)
-    built = run.command("build node and air", ["pio", "run", "-e", "linux_node", "-e", "linux_air"], cwd=firmware)
+    built = run.command("build node and air", ["pio", "run", "-e", "linux_node", "-e", "linux_air"], cwd=firmware,
+                        limit=BUILD_LIMIT)
     # The store's unit checks prove its saves against a kill only on a disk: their scratch goes to DIR.
     scratch = work / "unit"
     shutil.rmtree(scratch, ignore_errors=True)
@@ -175,7 +189,8 @@ def main():
         for nodes in (2, 20):
             run.command(f"replay of {nodes} nodes", [
                 sys.executable, ours / "tools/run_mesh.py", ours / f"meshes/real{nodes}.mesh", "--dir",
-                work / f"mesh{nodes}", "-D", f"bin={air}", "-D", f"node_bin={node}", "-D", "seed=1", "--replay"])
+                work / f"mesh{nodes}", "-D", f"bin={air}", "-D", f"node_bin={node}", "-D", "seed=1", "--replay"],
+                limit=REPLAY_LIMIT)
         # Every checks/*.py is a unittest file of one part (checks/softnode.py says what it gets).
         env = dict(os.environ, SOFTNODE_NODE=str(node), SOFTNODE_AIR=str(air), SOFTNODE_WORK=str(work),
                    SOFTNODE_SET=args.set, PYTHONDONTWRITEBYTECODE="1")
@@ -191,7 +206,8 @@ def main():
             else:
                 run.step("node against the real bridge", ["not run: --bridge <binary> is missing"])
     if args.set == "full":
-        run.command(f"MeshCom's own {THEIR_BOARD} still builds", ["pio", "run", "-e", THEIR_BOARD], cwd=firmware)
+        run.command(f"MeshCom's own {THEIR_BOARD} still builds", ["pio", "run", "-e", THEIR_BOARD], cwd=firmware,
+                    limit=BUILD_LIMIT)
 
     # 4. Last: nothing of theirs was touched by build and proofs.
     run.step("MeshCom's checkout is unchanged after build and proofs", changed_theirs(firmware))

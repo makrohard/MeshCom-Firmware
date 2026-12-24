@@ -2,11 +2,15 @@
 
   python3 variants/linux_node/checks/check_rules.py
 """
+import contextlib
 import importlib.machinery
 import importlib.util
+import io
+import os
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 from pathlib import Path
 
@@ -44,6 +48,21 @@ class FrameworkCopies(unittest.TestCase):
             self.assertEqual(check.unpatched_copies(Path(folder)), [])
             (Path(folder) / "WiFiUdp.cpp").write_text("int a; // as the package ships it\n")
             self.assertEqual(check.unpatched_copies(Path(folder)), ["WiFiUdp.cpp"])
+
+
+class Limit(unittest.TestCase):
+    def test_a_program_over_its_limit_is_stopped_with_what_it_started_and_fails_the_check(self):
+        with tempfile.TemporaryDirectory() as folder, contextlib.redirect_stdout(io.StringIO()) as said:
+            run, here = check.Run(Path(folder)), os.path.realpath(folder)
+            self.assertTrue(run.command("ends", ["true"], limit=60))
+            # The shell starts a second program and waits for it: both run in `folder`, both must go.
+            self.assertFalse(run.command("hangs", ["sh", "-c", "sleep 60 & wait"], cwd=folder, limit=1))
+            self.assertIn("no end after 1 s", said.getvalue())
+            deadline = time.monotonic() + 10
+            while left := [p.name for p in Path("/proc").glob("[0-9]*") if os.path.realpath(p / "cwd") == here]:
+                self.assertLess(time.monotonic(), deadline, f"still running in {here}: {left}")
+                time.sleep(0.05)
+            self.assertEqual(run.failed, 1)
 
 
 class Sections(unittest.TestCase):
