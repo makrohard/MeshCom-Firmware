@@ -20,7 +20,8 @@ MeshCom that uses one more name fails the build with that name; the answer is on
 ## Different from the board
 - Tasks take turns only where they wait (delay, queue, semaphore, end of a `loop()` pass). Priorities and the
   two cores are accepted and not used. Cost: a task that never waits stops the node; on the board the
-  watchdog would restart it. MeshCom's own tasks all wait.
+  watchdog would restart it, here the hang guard ends the node with exit 70 after 60 s (`--hang_s`, real
+  clock only). MeshCom's own tasks all wait.
 - Critical sections and `vTaskSuspendAll` do nothing: with one task running at a time nothing can get in.
 - With the simulated clock, time moves only when all tasks wait; a clock reading costs 1 us, a `loop()` pass
   `loop_step_us` (1000). Cost: none for a user (`--clock=real` is the PC's clock).
@@ -30,8 +31,8 @@ MeshCom that uses one more name fails the build with that name; the answer is on
 - `vTaskDelete` of another task takes it out of the schedule; its thread stays parked until the node ends.
 
 ## Answers "not there"
-- Watchdog (`esp_task_wdt_*`): accepted, never fires. Cost: a hung node is not restarted by itself; that is
-  the job of whoever starts it (systemd `Restart=`).
+- Watchdog (`esp_task_wdt_*`): accepted; feeding it is a sign of life for the hang guard. Cost: a hung node
+  is ended, not restarted by itself; restarting is the job of whoever starts it (systemd `Restart=`).
 - Heap numbers: always 8 MB free, no PSRAM. Cost: the heap lines of the firmware's log and page say nothing;
   the PC's memory is not the limit the firmware guards against.
 - Pins, ADC, PWM, interrupts: writes go nowhere, reads give LOW / 0, no interrupt ever comes. Cost: no button,

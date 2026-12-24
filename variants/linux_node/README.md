@@ -18,6 +18,8 @@ Needs GCC, PlatformIO, and the development files of Mbed TLS and OpenSSL (libcry
 
 One node is one process with its own folder; a second node needs a second folder. More settings go in
 `<folder>/node.conf`, one `key=value` per line. `core/include/port.h` lists what every part gets from the core.
+`--hang_s=<n>` (default 60, 0 = off; real clock only): a node whose running task has not let go for n
+seconds in a row writes `node: task <name> has not let go for <n> s` and ends with exit 70.
 
 ## The parts
 | Folder | What it is |

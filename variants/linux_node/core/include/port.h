@@ -58,6 +58,7 @@ typedef struct PortWait PortWait;           /* a place tasks wait at (semaphore,
 #define PORT_FOREVER UINT64_MAX
 
 void port_sched_start(const char *main_task_name); /* the calling thread becomes the first task */
+void port_alive(void);                      /* a long piece of work says it is alive (see --hang_s) */
 PortTask *port_task_create(void (*fn)(void *), void *arg, const char *name, int priority);
 void port_task_delete(PortTask *task);      /* NULL = the calling task (does not return) */
 PortTask *port_task_self(void);

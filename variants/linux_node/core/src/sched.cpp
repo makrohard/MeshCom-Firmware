@@ -7,6 +7,7 @@
 #include "port.h"
 
 #include <algorithm>
+#include <atomic>
 #include <chrono>
 #include <climits>
 #include <condition_variable>
@@ -18,6 +19,7 @@
 #include <pthread.h>
 #include <string>
 #include <thread>
+#include <unistd.h>
 #include <vector>
 
 namespace {
@@ -50,6 +52,7 @@ PortTask *g_current = nullptr;
 thread_local PortTask *t_self = nullptr;
 uint64_t g_seq = 0;
 std::condition_variable g_idle;      // ends the idle task's sleep early
+std::atomic<uint64_t> g_life{0};     // raised whenever a task lets go or says it is alive: the hang guard's sign
 
 bool g_sim = false;
 uint64_t g_sim_now = 0;              // simulated time
@@ -94,6 +97,7 @@ void make_ready(PortTask *t) {
 
 // Hands the baton to the best ready task. The idle task is always ready or running, so there is one.
 void hand_over() {
+    g_life++;
     uint64_t now = now_locked();
     for (PortTask *t : g_tasks)
         if (t->state == BLOCKED && t->wake_us <= now) make_ready(t);  // woken stays false: time ran out
@@ -132,6 +136,28 @@ void idle_task(void *) {
         make_ready(self);
         switch_away(lk, self);
     }
+}
+
+// The hang guard, real clock only. One task runs at a time, so a task that never waits holds the whole
+// node: after `limit_s` seconds in a row without a sign of life from a task that is not the idle task
+// the node ends, and whoever started it sees a dead program. The guard counts its own seconds and reads
+// no clock: a stopped program or a sleeping PC is no hang. It never waits for the scheduler's lock.
+void hang_guard(long limit_s) {
+    std::string name;
+    bool idle = true;
+    uint64_t seen = g_life;
+    for (long still = 0; still < limit_s;) {
+        std::this_thread::sleep_for(std::chrono::seconds(1));
+        if (Lock lk{g_m, std::try_to_lock}) {  // not free in this moment: keep what was read last
+            name = g_current->name;
+            idle = g_current->fn == idle_task;
+        }
+        uint64_t life = g_life;
+        still = (life == seen && !idle) ? still + 1 : 0;
+        seen = life;
+    }
+    fprintf(stderr, "node: task %s has not let go for %ld s\n", name.c_str(), limit_s);
+    _exit(70);  // no clean-up: a task is stuck, maybe inside a lock
 }
 
 void *thread_main(void *p) {
@@ -204,7 +230,11 @@ void port_sched_start(const char *main_task_name) {
         g_current = main_task;
     }
     port_task_create(idle_task, nullptr, "idle", INT_MIN);
+    long hang_s = port_conf_int("hang_s", 60);
+    if (!g_sim && hang_s > 0) std::thread(hang_guard, hang_s).detach();
 }
+
+void port_alive(void) { g_life++; }
 
 PortTask *port_task_create(void (*fn)(void *), void *arg, const char *name, int priority) {
     PortTask *t = new PortTask;
