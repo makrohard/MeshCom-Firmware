@@ -168,6 +168,7 @@ The node says why in one line and ends:
 | `node: --dir is missing: every node needs its own folder` | 64 | start it with `--dir=<folder>` |
 | `node: unknown option: <name> (command line or node.conf). The options: ...` | 64 | a mistyped option, on the command line or in `node.conf` |
 | `[RADIO] radio= must be unix:<path> or tcp:<ipv4>:<port>; not starting` | 64 | a wrong `--radio` value |
+| `[NET ]...radio=tcp: needs the network: set net_off=0, or use radio=unix:<path>; not starting` | 64 | a `tcp:` radio while the network is off (`net_off=1`) |
 | `node: <folder> is in use by another node (or cannot be written)` | 73 | two nodes on one folder |
 
 These lines come while the node runs on:
