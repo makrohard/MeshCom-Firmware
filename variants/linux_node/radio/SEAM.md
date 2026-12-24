@@ -62,6 +62,10 @@ placeholder, the wrap of connect() and `port_radio_init()` go away. A second wea
 write (or the write itself behind a weak function) would remove the wrap of send() too.
 
 ## Proof
+`test/test_softnode_radio` (unit check, no node): the forms of `radio=` that are taken and refused, the password
+file's rule, that only the glue's connection goes to the bridge, and that the air's clock is told after a write
+to the air and after no other.
+
 `checks/radio.py`, all on the built node, no radio used:
 - always (`tools/check quick`): a `radio=` value of the wrong form ends the node with 64, a missing Unix
   socket or a bridge that is not there does not.
@@ -76,5 +80,5 @@ write (or the write itself behind a weak function) would remove the wrap of send
   it is handed and lists its sender with the daemon's RSSI; two nodes behind two bridges hear each other,
   with the wire off they do not, and the firmware gets the RSSI and SNR the daemon gave.
 
-The Unix socket path with an answering air and the clock message after each write are proven by the air's
-meshes, not here.
+The Unix socket path with an answering air is proven by the air's meshes, not here. The meshes do not notice a
+missing clock message: every time in air.log shifts, in both runs of a replay alike.
