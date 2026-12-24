@@ -1,0 +1,178 @@
+# MeshCom on Linux: a guide for users
+
+`README.md` is the page of this folder's own files. This page is for someone who wants to run a node.
+Every command here was run as it stands, on an x86-64 PC, unless its part says otherwise.
+
+## 1. What it is and what it is not
+`meshcom-node` is MeshCom's own firmware, built as a normal Linux program: the same console commands, the
+same web page, the same settings. Its radio is another program: a bridge to a
+real radio, or `meshcom-air`, a simulated air for many nodes on one PC.
+
+Not in it:
+- Display, Bluetooth, battery, sensors, buttons.
+- Firmware update from the node's own page. The program is updated like any PC program.
+- WiFi settings and the node's own access point. The PC owns the network; those fields have no effect.
+- Radio physics beyond loss, delay, collisions and "the stronger frame wins". No fading, no noise.
+- Windows and macOS. Boards that are not ESP32.
+
+## 2. Build
+Needs GCC, PlatformIO, git, and the development files of Mbed TLS and OpenSSL. In a checkout of MeshCom that
+holds this folder:
+
+    pio run -e linux_node -e linux_air
+
+The programs are then `.pio/build/linux_node/meshcom-node` and `.pio/build/linux_air/meshcom-air`.
+Raspberry Pi: the same command built both programs for aarch64 (Debian 13, in emulation). Built, not started
+on a Pi by us.
+
+## 3. First start
+One node is one process with one folder. The folder is made when it is missing:
+
+    meshcom-node --dir=n1 --net_addr=127.0.0.1 --net_port_80=8080
+
+The node's console is this terminal. Its page is then at `http://127.0.0.1:8080/`. A normal user cannot open
+port 80, so `--net_port_80=<port>` gives the page another port. Without `--net_addr` the node takes its ports
+on every address of the PC.
+
+A new node has the call sign `XX0XXX-00` and shows its page at once. Type the first settings on the console:
+
+    --setcall XX0AA-1
+    --setssid linux
+    --setpwd linux
+    --webserver on
+    --webpwd my-page-password
+
+MeshCom keeps its rules of a board here: a node with a call sign serves its page only with a WiFi name and
+password set and the web server on. The two WiFi texts mean nothing on a PC, any text of three letters or
+more will do. The node restarts by itself 15 s after these settings. `--webpwd` is the password the page asks
+for. `--info` shows the settings.
+
+## 4. One node with a real radio
+The node has no radio chip. It talks to `meshcom-loraham-bridge`, which talks to the radio. The bridge sets the
+power ceiling: `--max-power` is needed, and a node that asks for more is refused.
+
+Run by us with the bridge's built-in fake radio:
+
+    meshcom-loraham-bridge --port 7000 --max-power 17
+    meshcom-node --dir=n2 --net_addr=127.0.0.2 --net_port_80=8080 --radio=tcp:127.0.0.1:7000
+
+The node says `[RADIO] air or bridge at tcp:127.0.0.1:7000, no password`, the bridge
+`XR configured: power 14 dBm (--max-power 17 dBm)`. With `--max-power 5` the bridge says
+`XR CONFIGURE refused: power 14 dBm is above --max-power 5 dBm` and the node sends nothing.
+
+With a password, the same file on both sides (the password is never on a command line):
+
+    meshcom-loraham-bridge --port 7000 --max-power 17 --password-file pw
+    meshcom-node --dir=n2 --net_addr=127.0.0.2 --net_port_80=8080 --radio=tcp:127.0.0.1:7000 --radio_password_file=pw
+
+With a real radio the bridge is started with `--backend loraham` and reaches the radio through the LoRaHAM
+daemon on the same PC. Not run by us with a real radio yet.
+
+## 5. Many nodes on one PC
+One folder and one address each. Addresses 127.0.0.1, 127.0.0.2 and so on need no setup:
+
+    meshcom-node --dir=n1 --net_addr=127.0.0.1 --net_port_80=8080
+    meshcom-node --dir=n2 --net_addr=127.0.0.2 --net_port_80=8080
+
+A node on a 127.x address reaches no server outside the PC. A node started without `--net_addr` while others
+run cannot open its ports; it says so and runs on without them. A second node on a folder that is in use ends
+at once (part 13). One idle node took 6 MB of memory and 4 threads.
+
+## 6. A simulated mesh
+A mesh is one text file: the nodes, which of them hear each other and how well, what each node is told on its
+console, and what the run must show. `meshes/` has examples. One command, given in the checkout's folder,
+runs the air and all nodes on a simulated clock:
+
+    python3 variants/linux_node/tools/run_mesh.py variants/linux_node/meshes/real2.mesh --dir mesh2 -D bin=$PWD/.pio/build/linux_air -D node_bin=$PWD/.pio/build/linux_node/meshcom-node -D seed=1 --replay
+
+The two program paths must be whole paths. `--replay` runs the mesh a second time and compares: the same seed
+gives the same run, frame for frame. Five simulated minutes of two nodes, run twice, took 2 to 21 s here. The
+run's files are in `mesh2/run`: `air.log` has every frame, `<node>.out` each node's console. Another `-D
+seed=` gives another run.
+
+A real board or a real radio joins a simulated air through a cable (`meshcom-air-cable`); the head of
+`meshes/cable2.mesh` has the two commands. Such a mesh runs in real time. Not run for this guide.
+
+## 7. GPS
+`--serial1=<path>` is the firmware's GPS port: a device, a FIFO, or a file that grows. The sentences must
+arrive in time; a recording that lies whole in a file gives no fix and has to be played:
+
+    mkfifo gps.fifo
+    meshcom-node --dir=g1 --net_off=1 --serial1=gps.fifo
+    while true; do cat rec.nmea; sleep 1; done > gps.fifo
+
+`rec.nmea` held one GGA and one RMC sentence. With `--gps on` and `--gpsdebug on` typed on the console the node
+said `fix:yes sat:7 hdop:1.2`, and `--pos` showed the position. The same worked with a file that grows
+(`--serial1=gps.log`, the loop with `>> gps.log`). A device (`--serial1=/dev/ttyUSB0`): not run for this guide.
+On the simulated clock there is no GPS.
+
+## 8. Gateway
+With `--gateway on` the node contacts what a board contacts: MeshCom's server (UDP port 1990) and a time server
+(NTP), both found by name through the PC's name server, and an APRS-IS server when one is set. While a name
+server does not answer, the whole node waits.
+
+To try it without a real server: `checks/gateway.py` starts stand-ins for all of them in a network of its
+own, from which no packet reaches a real server, and lets a text go from the radio to the server and back.
+In the checkout's folder, about 70 s:
+
+    SOFTNODE_NODE=$PWD/.pio/build/linux_node/meshcom-node SOFTNODE_AIR=$PWD/.pio/build/linux_air SOFTNODE_SET=full SOFTNODE_WORK=$PWD/gateway-try python3 variants/linux_node/checks/gateway.py
+
+`gateway-try` is a folder for the run's files; it has to exist.
+
+## 9. Settings
+They are in the node's folder, in `nvs/`, one text file per group (`Credentials.txt` has most of them), one
+line per setting:
+
+    str node_call XX0AA-1
+
+The files are written whole and renamed into place, so a power cut leaves the old or the new file, never half
+of one. They can be read and edited while the node is stopped. Backup: stop the node, copy the folder.
+
+    cp -a n1 n1.backup
+
+A node started on the copy had the same call sign and settings. Options of the start itself can also stand in
+`<folder>/node.conf`, one `<option>=<value>` per line.
+
+## 10. Running for long
+Comes with the readings of the long run.
+
+## 11. Differences to a board
+| What | On Linux | What it costs |
+|---|---|---|
+| Radio | none in the node; frames go to the air or the bridge | the firmware's own channel check is not run |
+| WiFi, access point, static IP | accepted, change nothing | the WiFi fields have no effect; signal values read 0 |
+| `<call>.local` | not announced | the node is reached by address or by the PC's name |
+| Firmware update | not there | the update commands and the page say "not possible" |
+| Display, sensors, pins, battery | answer "not there" | no display, no button, battery shows 0 |
+| Bluetooth | off | no phone app over Bluetooth; page and network ports stay |
+| Watchdog | a node that hangs for 60 s ends with exit 70 | it is not restarted by itself; whoever starts it restarts it |
+| Uptime | the node restarts itself after about 49.7 days | one restart a board does not make |
+| Memory and storage figures | fixed numbers | they never show "full"; the disk is the limit |
+| Gateway watchdog | off | a dead gateway is not noticed by the node itself |
+| GPS on the simulated clock | none | a simulated mesh has no position or date from GPS |
+
+The whole lists: `core/STUBS.md`, `net/STUBS.md`, `radio/STUBS.md`, `store/STUBS.md`.
+
+## 12. Moving to a newer MeshCom
+The file `PIN` names the commit of MeshCom this folder was checked with. A newer MeshCom that uses an ESP32
+name this folder does not have yet fails the build with that name; the answer is one line. One trial move to
+MeshCom's newest commit of that day (two commits on) broke nothing, needed no new line and took about 20
+minutes. The steps are
+in `README.md`.
+
+## 13. When it does not start
+The node says why in one line and ends:
+
+| Line | Exit | Meaning |
+|---|---|---|
+| `node: --dir is missing: every node needs its own folder` | 64 | start it with `--dir=<folder>` |
+| `node: unknown option: <name> (command line or node.conf). The options: ...` | 64 | a mistyped option, on the command line or in `node.conf` |
+| `[RADIO] radio= must be unix:<path> or tcp:<ipv4>:<port>; not starting` | 64 | a wrong `--radio` value |
+| `node: <folder> is in use by another node (or cannot be written)` | 73 | two nodes on one folder |
+
+These lines come while the node runs on:
+
+| Line | Meaning |
+|---|---|
+| `[NET ]...cannot open port 80 (asked 80) on <address>: Permission denied` | a normal user needs `--net_port_80=<port>` |
+| `[NET ]...cannot open port 8080 (asked 80) on 0.0.0.0: Address already in use` | another node has the port: give each node its `--net_addr` |

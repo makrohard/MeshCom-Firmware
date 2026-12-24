@@ -4,6 +4,7 @@ This folder builds MeshCom's own firmware sources, unchanged, as a normal Linux 
 and a simulated air (`meshcom-air`) on which many such nodes form a mesh on one PC. No display, no Bluetooth.
 Everything of it lies in `variants/linux_node/` and `test/test_softnode_*/`; no other file of MeshCom is
 changed, and no environment here is in `default_envs`.
+How to run a node, for users: `GUIDE.md`.
 
 ## Build
 In a checkout of MeshCom that holds these two paths:

@@ -61,4 +61,5 @@ MeshCom that uses one more name fails the build with that name; the answer is on
 ## Bends for a PC compiler (no cost to a user)
 - `char` is unsigned as on the ESP32 (`-funsigned-char`); `unix` is freed for MeshCom's variable of that name;
   `std::__cxx11::string` (esp32_main.cpp:2925) gets its GCC 8 place back; `sniprintf` is `snprintf`.
-- `long` and pointers are 64 bit here, 32 bit on the board: see the risks in RESULT-node1.md.
+- `long` and pointers are 64 bit here, 32 bit on the board: what that costs is the restart before the clock wrap,
+  above.
