@@ -3,7 +3,10 @@
 One program, `meshcom-air`: every node connects to it with MeshCom's own external-radio protocol (the seam
 of `../radio/SEAM.md`); a plain text layout file says which node hears which.
 Usage, files in the run folder and the clock lines: top of `src/main.cpp`. Layout file: top of `src/layout.h`.
-The rules of the air (collision, time on air, busy, loss by seed): top of `src/air.h`.
+The rules of the air (overlap and capture, time on air, busy, loss by seed): top of `src/air.h`.
+Capture has one constant (`kCaptureCdb`, 6 dB) and no setting. It compares the first frame with each frame that
+overlaps it alone, not with their sum. Not modelled: a real receiver can still change to a much stronger frame
+during the first one's preamble.
 
 Build: `pio run -e linux_air`. Rule checks: `pio test -e native_softnode -f test_softnode_air`
 (`test/test_softnode_air`): the rules alone, no sockets, no firmware; each rule next to its control.

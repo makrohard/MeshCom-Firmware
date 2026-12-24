@@ -5,7 +5,10 @@
 //   * A frame from A reaches B only if the layout has a link A > B and both
 //     radios use the same frequency, bandwidth, spreading factor and sync word.
 //   * It is on the air for its LoRa time on air and arrives after the link's delay.
-//   * Two frames that overlap in time at a receiver are both lost there.
+//   * Capture: of frames that overlap in time at a receiver, the receiver stays
+//     with the one that began first there. That one arrives if its link's rssi
+//     is at least kCaptureCdb above each frame that overlaps it; a frame that
+//     begins while another is on the air at that receiver is lost.
 //   * A node does not receive while it sends.
 //   * Each link loses its share of frames, decided from the layout's seed, the
 //     frame's number and the receiver, so one link's losses do not shift another's.
@@ -32,6 +35,7 @@ namespace air {
 
 constexpr uint64_t kNever = UINT64_MAX;
 constexpr int kCadSymbols = 4;  // as the LoRaHAM daemon's channel check
+constexpr int kCaptureCdb = 600;  // 6 dB: the first frame survives an overlap from this margin on
 
 uint64_t time_on_air_us(const extradio::RadioConfig& cfg, size_t len);
 uint64_t symbol_us(const extradio::RadioConfig& cfg);

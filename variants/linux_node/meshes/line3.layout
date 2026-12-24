@@ -1,7 +1,8 @@
 # A - B - C in a line: A and C do not hear each other
+# (B reads both within 6 dB of each other, so capture saves neither of two overlapping frames)
 seed 1
 node A
 node B
 node C
 link A B rssi=-90 snr=8
-link B C rssi=-105 snr=-2 delay=5
+link B C rssi=-93 snr=-2 delay=5

@@ -15,4 +15,4 @@ expect 2 air.log LOST B why=collision
 expect 1 B.out RX hello-from-A
 expect 0 B.out RX A-again
 expect 1 A.out RX B-speaks rssi=-90 snr=8
-expect 1 C.out RX B-speaks rssi=-105 snr=-2
+expect 1 C.out RX B-speaks rssi=-93 snr=-2

@@ -117,7 +117,7 @@ void test_a_frame_arrives_after_its_time_on_air_and_the_links_delay() {
     TEST_ASSERT_TRUE(w.log.str().find("678408 RX B #1 from=A rssi_cdbm=-10100 snr_cdb=400") != std::string::npos);
 }
 
-void test_two_frames_that_overlap_at_a_receiver_are_both_lost() {
+void test_two_overlapping_frames_of_equal_strength_are_both_lost() {
     const char* text = "node A\nnode B\nnode C\nlink A B\nlink C B\n";  // A and C do not hear each other
     World w(text);
     TEST_ASSERT_TRUE(w.send("A", 0));
@@ -133,6 +133,56 @@ void test_two_frames_that_overlap_at_a_receiver_are_both_lost() {
     TEST_ASSERT_TRUE(control.send("C", kToa50));
     control.run();
     TEST_ASSERT_TRUE(control.got.count(1) == 2);
+}
+
+// A, C and D reach only B and do not hear each other; each link line gives what B reads of that sender.
+std::string all_to_b(const std::string& a, const std::string& c, const std::string& d = "") {
+    return "node A\nnode B\nnode C\nnode D\nlink A B " + a + "\nlink C B " + c + "\nlink D B " + d + "\n";
+}
+bool arrived(const World& w, const char* from) {
+    return w.log.str().find(std::string(" from=") + from + " rssi_cdbm=") != std::string::npos;
+}
+bool collided(const World& w, const char* from) {
+    return w.log.str().find(std::string(" from=") + from + " why=collision") != std::string::npos;
+}
+
+// Capture: the frame that began first at the receiver arrives if it is 6 dB above each frame that overlaps it.
+void test_the_first_of_overlapping_frames_arrives_if_it_is_6_db_stronger() {
+    World strong(all_to_b("rssi=-90", "rssi=-96"));  // the first one 6 dB stronger: it arrives, the second is lost
+    TEST_ASSERT_TRUE(strong.send("A", 0) && strong.send("C", 100000));
+    strong.run();
+    TEST_ASSERT_TRUE(arrived(strong, "A") && collided(strong, "C") && strong.got.count(1) == 1);
+
+    World close(all_to_b("rssi=-90", "rssi=-95.99"));  // 5.99 dB: both lost
+    TEST_ASSERT_TRUE(close.send("A", 0) && close.send("C", 100000));
+    close.run();
+    TEST_ASSERT_TRUE(collided(close, "A") && collided(close, "C") && close.got.count(1) == 0);
+
+    World second(all_to_b("rssi=-96", "rssi=-90"));  // the stronger one second: both lost
+    TEST_ASSERT_TRUE(second.send("A", 0) && second.send("C", 100000));
+    second.run();
+    TEST_ASSERT_TRUE(collided(second, "A") && collided(second, "C") && second.got.count(1) == 0);
+
+    World three(all_to_b("rssi=-90", "rssi=-96", "rssi=-96"));  // three frames: the first beats each of the others
+    TEST_ASSERT_TRUE(three.send("A", 0) && three.send("C", 100000) && three.send("D", 200000));
+    three.run();
+    TEST_ASSERT_TRUE(arrived(three, "A") && collided(three, "C") && collided(three, "D") && three.got.count(1) == 1);
+
+    World one_close(all_to_b("rssi=-90", "rssi=-96", "rssi=-95"));  // control: one of the others within 6 dB
+    TEST_ASSERT_TRUE(one_close.send("A", 0) && one_close.send("C", 100000) && one_close.send("D", 200000));
+    one_close.run();
+    TEST_ASSERT_TRUE(collided(one_close, "A") && one_close.got.count(1) == 0);
+
+    // "First" is the frame that begins first at the receiver: A is sent first but its link is 200 ms long.
+    World delayed(all_to_b("rssi=-96 delay=200", "rssi=-90"));
+    TEST_ASSERT_TRUE(delayed.send("A", 0) && delayed.send("C", 100000));
+    delayed.run();
+    TEST_ASSERT_TRUE(arrived(delayed, "C") && collided(delayed, "A") && delayed.got.count(1) == 1);
+
+    World same(all_to_b("rssi=-90 delay=100", "rssi=-96"));  // both begin at B at 100 ms: first is the one sent first
+    TEST_ASSERT_TRUE(same.send("A", 0) && same.send("C", 100000));
+    same.run();
+    TEST_ASSERT_TRUE(arrived(same, "A") && collided(same, "C") && same.got.count(1) == 1);
 }
 
 void test_a_node_that_hears_a_frame_finds_the_channel_busy() {
@@ -245,7 +295,8 @@ int main() {
     RUN_TEST(test_a_layout_gives_nodes_links_and_values_and_a_wrong_line_is_refused);
     RUN_TEST(test_time_on_air_follows_the_lora_setting);
     RUN_TEST(test_a_frame_arrives_after_its_time_on_air_and_the_links_delay);
-    RUN_TEST(test_two_frames_that_overlap_at_a_receiver_are_both_lost);
+    RUN_TEST(test_two_overlapping_frames_of_equal_strength_are_both_lost);
+    RUN_TEST(test_the_first_of_overlapping_frames_arrives_if_it_is_6_db_stronger);
     RUN_TEST(test_a_node_that_hears_a_frame_finds_the_channel_busy);
     RUN_TEST(test_another_lora_setting_hears_nothing);
     RUN_TEST(test_no_frame_is_shorter_than_the_shortest_frame);

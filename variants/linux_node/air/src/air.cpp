@@ -108,8 +108,13 @@ bool Air::tx(int node, const uint8_t* data, size_t len, uint64_t now_us) {
         if (rx.tx_until > a.t0) a.why = Why::Sending;
         for (Arrival& other : rx.arrivals) {
             if (other.t1 > a.t0 && other.t0 < a.t1) {  // both on the air at this receiver
-                if (other.why == Why::None) other.why = Why::Collision;
-                if (a.why == Why::None) a.why = Why::Collision;
+                // The receiver stays with the one that began first (same time: sent first).
+                Arrival& first = other.t0 <= a.t0 ? other : a;
+                Arrival& later = other.t0 <= a.t0 ? a : other;
+                const int margin = layout_.link(first.from, to).rssi_cdbm -
+                                   layout_.link(later.from, to).rssi_cdbm;
+                if (first.why == Why::None && margin < kCaptureCdb) first.why = Why::Collision;
+                if (later.why == Why::None) later.why = Why::Collision;
             }
         }
         rx.arrivals.push_back(a);
