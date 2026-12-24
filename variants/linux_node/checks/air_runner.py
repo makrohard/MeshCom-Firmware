@@ -59,6 +59,10 @@ class Runner(Mesh):
         code, said = self.run_mesh(REAL2, folder=folder)
         self.assertEqual(code, 0, said)
 
+    def test_a_node_program_named_from_the_callers_folder_starts(self):
+        code, said = self.run_mesh(REAL2, node=os.path.relpath(softnode.NODE))  # a node starts in its own folder
+        self.assertEqual(code, 0, said)
+
     def test_the_air_started_alone_says_why_it_cannot_make_a_socket(self):
         (self.work / "test.mesh").write_text(REAL2, encoding="utf-8")
         long = "/".join(["a-folder-with-a-long-name-0123456789"] * 4)

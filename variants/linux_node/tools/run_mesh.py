@@ -243,13 +243,16 @@ def main():
     parser.add_argument("test", help="the mesh test file")
     parser.add_argument("--dir", required=True, help="folder for the run (DIR/run is made new)")
     parser.add_argument("-D", action="append", default=[], metavar="name=value",
-                        help="a {name} for the run line; {bin}/meshcom-air is the air unless -D air=PATH")
+                        help="a {name} for the run line; node_bin = the path of the node program; "
+                             "{bin}/meshcom-air is the air unless -D air=PATH")
     parser.add_argument("--replay", action="store_true", help="run twice and compare")
     parser.add_argument("--limit", type=int, default=300,
                         help="real seconds the simulated clock may stand still (default 300)")
     args = parser.parse_args()
     names = dict(item.split("=", 1) for item in args.D if "=" in item)
     air = os.path.abspath(names.get("air") or os.path.join(names.get("bin", ""), "meshcom-air"))
+    if "node_bin" in names:  # a path seen from here, as the air's: a node starts in its own folder
+        names["node_bin"] = os.path.abspath(names["node_bin"])
     try:
         test = read_test(args.test)
     except (OSError, BadFile) as error:
