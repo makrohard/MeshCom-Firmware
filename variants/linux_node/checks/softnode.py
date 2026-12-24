@@ -66,15 +66,15 @@ class Case(unittest.TestCase):
         self.started.append(process)
         return process
 
-    def wait_line(self, file, text, seconds):
-        """The first line of self.work/<file> that holds `text`, or None when `seconds` have passed.
+    def wait_line(self, file, text, seconds, count=1):
+        """The `count`-th line of self.work/<file> that holds `text`, or None when `seconds` have passed.
         Waits for the line, never for a fixed time."""
         end = time.monotonic() + seconds
         while True:
             try:
-                for line in (self.work / file).read_text(errors="replace").splitlines():
-                    if text in line:
-                        return line
+                lines = [line for line in (self.work / file).read_text(errors="replace").splitlines() if text in line]
+                if len(lines) >= count:
+                    return lines[count - 1]
             except FileNotFoundError:
                 pass
             if time.monotonic() > end:
