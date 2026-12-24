@@ -1,7 +1,9 @@
 """Proofs of tools/fetch_pin.py, on a small git repository made in the test's folder: no network."""
+import os
 import subprocess
 import sys
 import unittest
+import unittest.mock
 from pathlib import Path
 
 import softnode
@@ -43,6 +45,16 @@ class Fetch(softnode.Case):
         for commit, text in ((self.first, "one"), (self.tip, "two"), (self.first, "one")):
             self.assertEqual(self.fetch(self.source, commit), (0, ""))
             self.assertEqual((self.work / "got/a.txt").read_text(encoding="utf-8"), text)
+
+    def test_a_call_from_a_git_hook_leaves_the_hooks_repository_alone(self):
+        # In a hook git names the repository it works on in these two variables.
+        state = [["git", "-C", self.source, *words] for words in (["rev-parse", "HEAD"], ["status", "--porcelain"])]
+        before = [subprocess.check_output(words, text=True) for words in state]
+        hook = {"GIT_DIR": str(self.source / ".git"), "GIT_INDEX_FILE": str(self.source / ".git/index")}
+        with unittest.mock.patch.dict(os.environ, hook):
+            self.assertEqual(self.fetch(self.source, self.first), (0, ""))
+        self.assertEqual((self.work / "got/a.txt").read_text(encoding="utf-8"), "one")
+        self.assertEqual([subprocess.check_output(words, text=True) for words in state], before)
 
     def test_a_failure_is_one_line_with_address_and_reason_and_leaves_nothing_that_looks_done(self):
         wrong = (  # address, commit, words of the reason

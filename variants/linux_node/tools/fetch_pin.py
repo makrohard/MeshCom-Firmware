@@ -22,8 +22,9 @@ def fetch(address, commit, folder):
         return None
     shutil.rmtree(folder, ignore_errors=True)
     folder.mkdir(parents=True)
+    call = "env -u GIT_DIR -u GIT_INDEX_FILE GIT_TERMINAL_PROMPT=0 git".split()  # not a git hook's repository
     for words in (["init", "-q"], ["fetch", "-q", "--depth=1", address, commit], ["checkout", "-q", "FETCH_HEAD"]):
-        git = subprocess.run(["git", "-C", folder, *words], capture_output=True, text=True, check=False)
+        git = subprocess.run([*call, "-C", folder, *words], capture_output=True, text=True, check=False)
         if git.returncode != 0:
             reason = git.stderr.strip().splitlines() or ["git said nothing"]
             return f"cannot get commit {commit} from {address}: {reason[0]}"
