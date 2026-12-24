@@ -150,7 +150,12 @@ def main():
     #    build folder.
     overlay(REPO, firmware, files)
     built = run.command("build node and air", ["pio", "run", "-e", "linux_node", "-e", "linux_air"], cwd=firmware)
-    run.command("unit checks", ["pio", "test", "-e", "native_softnode"], cwd=firmware)
+    # The store's unit checks prove its saves against a kill only on a disk: their scratch goes to DIR.
+    scratch = work / "unit"
+    shutil.rmtree(scratch, ignore_errors=True)
+    scratch.mkdir()
+    run.command("unit checks", ["pio", "test", "-e", "native_softnode"], cwd=firmware,
+                env={**os.environ, "TMPDIR": str(scratch)})
 
     # 3. The proofs on the built node. Each gets its own folder, made new by the proof.
     if built:
