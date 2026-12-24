@@ -52,7 +52,7 @@ class Cable(Bridges):
         self.seen("B.out", READY, 40, count=2)
         self.seen("air/air.log", " UP B", 20, count=2)
 
-        # Control first, no cable yet: a frame from each side. B sends its position by itself when it starts.
+        # Control first, no cable yet: a frame from each side. B sends one by itself when it starts again (its HEY).
         before_the_cable = self.seen("air/air.log", " TX B ", 20).split(" hex=")[1]
         daemons.stdin.write(f"rx X {FRAME_OF_C} -77 4\n".encode())
         daemons.stdin.flush()
