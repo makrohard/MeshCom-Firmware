@@ -57,7 +57,7 @@ class Gps(softnode.Case):
         path, feed = self.port(kind)
         node = self.start(name, "--net_off=1", f"--serial1={path}")
         self.seen(f"{name}.out", page.READY, 30)
-        page.say(self, node, name, "--gps on", "--gpsdebug on")
+        self.say(node, name, "--gps on", "--gpsdebug on")
         return node, feed
 
     def feed(self, to, wrong=0, seconds=60):
@@ -77,19 +77,11 @@ class Gps(softnode.Case):
         thread.start()
         return thread
 
-    def seen(self, file, text, seconds, count=1):
-        line = self.wait_line(file, text, seconds, count=count)
-        self.assertTrue(line, f"{file}: no line with {text!r} within {seconds} s (wanted {count} of them)")
-        return line
-
-    def count(self, file, text):
-        return (self.work / file).read_text(errors="replace").count(text)
-
     def no_gps_yet(self, node, name):
         """The node says "fix:no" twice more, has never had a fix, and its position page has neither a place
         nor a GPS date."""
         self.seen(f"{name}.out", "fix:no", 30, count=self.count(f"{name}.out", "fix:no") + 2)
-        page.say(self, node, name, "--pos")
+        self.say(node, name, "--pos")
         self.assertIn("[CPU]", self.seen(f"{name}.out", "...DATE: ", 10))  # the date line names its source
         self.assertEqual(self.count(f"{name}.out", "...LAT: 0.0000 N"), 1)
         self.assertEqual(self.count(f"{name}.out", "fix:yes"), 0)
@@ -106,7 +98,7 @@ class Gps(softnode.Case):
             with self.subTest(kind):
                 self.seen(f"{kind}.out", "fix:yes sat:8 hdop:0.9", 30)
                 self.seen(f"{kind}.out", "position  : lat:52.520000 lon:13.410000 alt:35.0", 30)
-                page.say(self, node, kind, "--pos")
+                self.say(node, kind, "--pos")
                 self.seen(f"{kind}.out", "...LAT: 52.5200 N", 10)
                 date = self.seen(f"{kind}.out", "...DATE: ", 10, count=2)  # the first is the control's
                 self.assertIn("...DATE: 2031.05.06 ", date)

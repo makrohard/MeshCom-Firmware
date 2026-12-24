@@ -5,7 +5,6 @@ the node against the real meshcom-loraham-bridge and its built-in fake radio. Wi
 checkout too (SOFTNODE_LHPC): the bridge's real backend against simulated LoRaHAM daemons
 (radio/fake_daemon.py), so that a frame travels daemon -> bridge -> MeshCom's glue -> firmware.
 """
-import itertools
 import os
 import re
 import signal
@@ -21,7 +20,6 @@ from page import fetch
 READY = "[BOOT];ready"  # the firmware's line when setup() is through
 LINKED = "XR configured: power"  # the bridge's line when a node's radio setting is accepted
 LHPC = os.environ.get("SOFTNODE_LHPC", "")
-STOPS = itertools.count(1)  # numbers the stop lines of say()
 # A position report as MeshCom puts it on the air: XX0AAA-1 at 10.0 N 20.0 E (sent by a node of this build).
 FRAME_OF_A = "21c990fcd9525858304141412d313e2a21313030302e30304e2f30323030302e303045232f4e310027880b3c29a7617e"
 
@@ -80,15 +78,6 @@ class Bridges(softnode.Case):
         """Start node <name> on this run's <number>-th address with its radio at the bridge on `port`."""
         return self.start(name, f"--net_addr={softnode.address(number)}", f"--radio=tcp:127.0.0.1:{port}", *more)
 
-    def say(self, node, name, *lines):
-        """Console lines to the node `name`; back when the node has run them all. Its echo is no sign
-        of that (the console echoes letter by letter and the node's other lines fall in between). So a
-        last line follows that MeshCom does not know, and MeshCom's answer to it is waited for."""
-        stop = f"--proof-stop-{next(STOPS):03d}"
-        node.stdin.write("".join(f"{line}\n" for line in (*lines, stop)).encode())
-        node.stdin.flush()
-        self.seen(f"{name}.out", f"...wrong command {stop}", 20)
-
     def named(self, name, number, port, bridge, call):
         """A node with call sign and position, linked to `bridge` again after the restart the firmware
         makes by itself once it has them."""
@@ -99,16 +88,6 @@ class Bridges(softnode.Case):
         self.seen(f"{bridge}.out", LINKED, 20, count=2)
         self.say(node, name, "--loradebug on")
         return node
-
-    def seen(self, file, text, seconds, count=1):
-        """The `count`-th line of self.work/<file> that holds `text`. When `seconds` pass without it the
-        test fails and says what it waited for."""
-        line = self.wait_line(file, text, seconds, count=count)
-        self.assertTrue(line, f"{file}: no line with {text!r} within {seconds} s (wanted {count} of them)")
-        return line
-
-    def count(self, file, text):
-        return (self.work / file).read_text(errors="replace").count(text)
 
 
 class Radio(Bridges):
