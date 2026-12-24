@@ -33,7 +33,9 @@ those of the file's node lines. A node must not end before the air; when the air
 a node that still runs is ended, and its exit code is not looked at.
 
 --replay runs the mesh twice in the same folder (the first run is kept as DIR/first) and
-also fails when air.log or any node's output differs between the two runs.
+also fails when air.log or any node's output differs between the two runs. The second run is
+made in another time zone and on one core, and a node's output is X.out and X.err: the
+result of a mesh must depend on neither.
 
 A mesh run stays off the real network, or its result would depend on it: a node that
 writes the line "[NET ]...network on" to X.err fails the run.
@@ -220,7 +222,8 @@ def nodes_on_the_network(run_dir):
 
 def first_difference(first_dir, second_dir):
     """Text naming the first line that differs in air.log or a node's output, or None."""
-    names = ["air.log"] + sorted(f for f in os.listdir(first_dir) if f.endswith(".out"))
+    names = ["air.log"] + sorted(f for f in os.listdir(first_dir)
+                                  if f.endswith((".out", ".err")) and f != "air.err")
     for name in names:
         try:
             with open(os.path.join(first_dir, name), "rb") as a, open(os.path.join(second_dir, name), "rb") as b:
@@ -262,6 +265,8 @@ def main():
         if attempt == 1:
             shutil.rmtree(first_dir, ignore_errors=True)
             os.rename(run_dir, first_dir)
+            os.environ["TZ"] = "Pacific/Kiritimati"  # 14 hours ahead of UTC: another date too
+            os.sched_setaffinity(0, {min(os.sched_getaffinity(0))})  # and one core
         started = time.monotonic()
         failures = run_once(test, air, run_dir, names, args.limit)
         print(f"run {attempt + 1}: {test['until'] / 1000:g} simulated seconds in "

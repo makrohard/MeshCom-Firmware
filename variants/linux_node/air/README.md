@@ -18,7 +18,8 @@ Run a mesh: `tools/run_mesh.py meshes/real2.mesh --dir <run folder> -D bin=<dir 
 the simulated time to pass and checks the `expect` lines against `air.log` and the nodes' output. A mesh is one
 file: the air reads its lines (seed, node, link: top of `src/layout.h`), the runner reads its five words (top of
 `tools/run_mesh.py`), and the air refuses every line that is neither; `meshcom-air --mesh <file>` starts the air
-alone with the same file. `--replay` runs twice and fails on any difference. A node that says
+alone with the same file. `--replay` runs twice, the second time in another time zone and on one core, and
+fails on any difference in `air.log` or in what a node prints. A node that says
 `[NET ]...network on` fails the run. Another `-D seed` gives another run. `meshes/`: `real2`, `real3`, `real5`,
 `real20` = two, three (a line), five (a line) and twenty real nodes; `hidden3` = three with a slow link and the
 outer two hidden from each other, read by `checks/air_links.py`; `cable2` = one real node and a cable's end,

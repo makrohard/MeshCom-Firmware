@@ -1,6 +1,7 @@
 """Proofs of the mesh runner and the one mesh file, on real nodes: the good mesh passes twice alike,
 and every control is meshes/real2.mesh with one thing broken, which the runner must find and name.
 A check starts nothing but the runner, which ends a run whose clock stands still; one starts the air alone."""
+import os
 import subprocess
 import sys
 import time
@@ -192,6 +193,18 @@ while go := lines.readline():
         code, said = self.run_mesh(changed("until 300000", "until 20000"), "--replay", node=node)
         self.assertEqual(code, 1, said)
         self.assertIn("FAIL replay: the two runs differ at A.out line 1", said)
+
+    def test_the_second_run_of_a_replay_has_another_time_zone_and_one_core(self):
+        # Each wrapper prints one of the two on one of the node's outputs; the last one shows that a
+        # node's error output is compared too.
+        for first_line, file in (("date +%Z", "A.out"), ("nproc", "A.out"), ("date +%Z >&2", "A.err")):
+            with self.subTest(first_line):
+                if first_line == "nproc" and len(os.sched_getaffinity(0)) == 1:
+                    self.skipTest("this process may use one core only: both runs have one")
+                code, said = self.run_mesh(changed("until 300000", "until 20000"), "--replay",
+                                           node=self.wrapper(first_line, '"$@"'))
+                self.assertEqual(code, 1, said)
+                self.assertIn(f"FAIL replay: the two runs differ at {file} line 1", said)
 
 
 if __name__ == "__main__":
