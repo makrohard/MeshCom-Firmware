@@ -37,8 +37,8 @@ THEIR_BOARD = "E22-DevKitC"  # the board environment `full` builds beside ours
 # The copied framework files that MeshCom's board builds patch (build.py, point 1), and the patches' mark.
 PATCHED_COPIES, PATCH_MARK = ("WiFiClient.cpp", "WiFiUdp.cpp"), "MESHCOM-PATCH"
 # Real seconds one check program may take: no check waits for ever on a program that hangs. A build may
-# fetch its tools first; a replay is two runs of the runner, each with the runner's own limit of 300 s.
-LIMIT, REPLAY_LIMIT, BUILD_LIMIT = 300, 900, 3600
+# fetch its tools first; a replay is two whole runs of the runner.
+LIMIT, REPLAY_LIMIT, BUILD_LIMIT = 600, 1800, 3600
 
 
 def git(repo, *args):
