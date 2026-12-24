@@ -171,9 +171,57 @@ static void fill_stderr() {
     fcntl(ends[1], F_SETFL, 0);  // a write waits again, as on the pipe of a shell
 }
 
+// ---- tasks, a queue and semaphores as the firmware uses them (core/src/freertos.cpp) --------------
+static QueueHandle_t g_queue;
+static SemaphoreHandle_t g_mutex;
+static int g_shared = 0, g_through = 0;
+
+static void sender(void *) {  // the queue is full when this task starts: each send waits for room
+    for (int item = 3; item <= 5; item++) xQueueSend(g_queue, &item, portMAX_DELAY);
+    vTaskDelete(NULL);
+}
+
+static void adder(void *) {  // reads, sleeps and writes with the mutex held: the other adder must stay out
+    for (int i = 0; i < 3; i++) {
+        xSemaphoreTake(g_mutex, portMAX_DELAY);
+        int seen = g_shared;
+        vTaskDelay(pdMS_TO_TICKS(30));
+        g_shared = seen + 1;
+        xSemaphoreGive(g_mutex);
+        vTaskDelay(pdMS_TO_TICKS(7));
+    }
+    g_through++;
+    vTaskDelete(NULL);
+}
+
+// Writes into <folder>/got: "binary" = takes of a new binary semaphore, before a give and twice after it;
+// "full" = three sends without a wait into a queue of two; "queue" = what then comes out of it while a task
+// sends three more, and the node time in ms when a receive that waits 250 ms gave up; "shared" = the number
+// two adders counted up.
+static int tasks_scene() {
+    std::ofstream got(std::filesystem::path(port_dir()) / "got");
+    SemaphoreHandle_t binary = xSemaphoreCreateBinary();
+    got << "binary " << xSemaphoreTake(binary, 0);
+    xSemaphoreGive(binary);
+    got << xSemaphoreTake(binary, 0) << xSemaphoreTake(binary, 0) << ";full ";
+    g_queue = xQueueCreate(2, sizeof(int));
+    for (int item = 1; item <= 3; item++) got << xQueueSend(g_queue, &item, 0);
+    xTaskCreate(sender, "sender", 4096, NULL, 1, NULL);
+    got << ";queue ";
+    for (int item; xQueueReceive(g_queue, &item, pdMS_TO_TICKS(250)) == pdTRUE;) got << item;
+    got << " " << port_peek_us() / 1000 << ";shared ";
+    g_mutex = xSemaphoreCreateMutex();
+    xTaskCreate(adder, "adder 1", 4096, NULL, 1, NULL);
+    xTaskCreate(adder, "adder 2", 4096, NULL, 1, NULL);
+    while (g_through < 2) vTaskDelay(pdMS_TO_TICKS(1));
+    got << g_shared;
+    return 0;
+}
+
 // The node of a check: spin = one task never waits; turns = two tasks only hand the baton to each other;
 // sleep = every task sleeps. It ends with 0 after --for_s real seconds, unless the guard ends it before.
-// console = console_scene(), restart = restart_scene(), clock = clock_scene(), pipe = pipe_scene().
+// console = console_scene(), restart = restart_scene(), clock = clock_scene(), pipe = pipe_scene(),
+// tasks = tasks_scene().
 static int scene(int argc, char **argv) {
     port_init(argc, argv);
     port_sched_start("main");
@@ -183,6 +231,7 @@ static int scene(int argc, char **argv) {
     if (name == "clock") _exit(clock_scene());
     if (name == "pipe") _exit(pipe_scene());
     if (port_conf_int("err_full", 0)) fill_stderr();
+    if (name == "tasks") _exit(tasks_scene());
     if (name == "spin") port_task_create(spinner, nullptr, "spinner", 2);
     if (name == "turns") {
         port_task_create(taker_of_turns, nullptr, "other", 1);
@@ -257,6 +306,11 @@ static void test_tasks_that_only_take_turns_are_alive() {
 
 static void test_a_write_to_a_pipe_that_nobody_reads_fails_and_the_node_stays() {
     TEST_ASSERT_EQUAL(0, node("pipe", {"--scene=pipe"}));
+}
+
+static void test_tasks_a_queue_and_semaphores_as_the_firmware_uses_them() {
+    TEST_ASSERT_EQUAL(0, node("tasks", {"--scene=tasks", "--clock=sim"}));
+    TEST_ASSERT_EQUAL_STRING("binary 010;full 110;queue 12345 250;shared 6", file_of("tasks", "got").c_str());
 }
 
 // ---- console lines at a given time: every check is a node of its own, its standard input made here ----
@@ -458,6 +512,7 @@ int main(int argc, char **args) {
     RUN_TEST(test_a_simulated_clock_has_no_guard);
     RUN_TEST(test_tasks_that_only_take_turns_are_alive);
     RUN_TEST(test_a_write_to_a_pipe_that_nobody_reads_fails_and_the_node_stays);
+    RUN_TEST(test_tasks_a_queue_and_semaphores_as_the_firmware_uses_them);
     RUN_TEST(test_a_timed_console_line_is_held_to_its_time_and_then_read_whole);
     RUN_TEST(test_console_lines_keep_their_order_and_a_line_whose_time_is_over_is_read_at_once);
     RUN_TEST(test_a_timed_line_the_firmware_has_begun_to_read_goes_back_whole_at_a_restart);
