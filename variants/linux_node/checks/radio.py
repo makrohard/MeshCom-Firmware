@@ -46,10 +46,14 @@ class Radio(softnode.Case):
                 process.kill()
                 process.wait()
 
+    def need(self, given, missing):
+        """Without what a check needs, the quick set skips it and the full set fails."""
+        if not given:
+            (self.fail if softnode.FULL else self.skipTest)(missing)
+
     def bridge(self, name, *options, ceiling=17, port=0):
         """Start a bridge (fake radio unless `options` say otherwise); returns the TCP port it listens on."""
-        if not softnode.BRIDGE:
-            self.skipTest("no bridge binary: run tools/check full --bridge <binary>")
+        self.need(softnode.BRIDGE, "no bridge binary: run tools/check full --bridge <binary>")
         self.program(name, [softnode.BRIDGE, "--port", port, "--max-power", ceiling, *options])
         line = self.seen(f"{name}.out", "listening on 127.0.0.1:", 5)
         return int(re.search(r"127\.0\.0\.1:(\d+)", line).group(1))
@@ -57,8 +61,7 @@ class Radio(softnode.Case):
     def daemons(self, *names):
         """Start one simulated LoRaHAM daemon per name, wired to each other; returns the process and
         per name the bridge options that lead to its sockets."""
-        if not LHPC:
-            self.skipTest("no loraham-pi-control checkout: set SOFTNODE_LHPC")
+        self.need(LHPC, "no loraham-pi-control checkout: set SOFTNODE_LHPC")
         starter = Path(__file__).parent / "radio/fake_daemon.py"
         process = self.program("daemons", [sys.executable, starter, LHPC, *names], stdin=subprocess.PIPE)
         self.seen("daemons.out", "ready", 20)
@@ -107,11 +110,12 @@ class Radio(softnode.Case):
     # --- the start settings: no bridge needed ---
 
     def test_radio_settings_that_cannot_work(self):
-        missing = self.work / "nobody.sock"
-        alone = self.start("alone", "--net_off=1", f"--radio=unix:{missing}")
+        # The other wrong forms and the password file's rule: test/test_softnode_radio. Socket names without
+        # a folder: a Unix socket's path holds 107 bytes, and the folder of a run can be longer than that.
+        alone = self.start("alone", "--net_off=1", "--radio=unix:nobody.sock")
         self.seen("alone.out", READY, 30)
         self.assertIsNone(alone.poll())
-        self.assertIn(f"[RADIO] air or bridge at unix:{missing}, no password", (self.work / "alone.out").read_text())
+        self.assertIn("[RADIO] air or bridge at unix:nobody.sock, no password", (self.work / "alone.out").read_text())
         wrong = self.start("wrong", "--net_off=1", "--radio=udp:127.0.0.1:7000", stdin=subprocess.DEVNULL)
         self.assertEqual(wrong.wait(timeout=20), 64)
         self.assertIn("[RADIO] radio= must be unix:<path> or tcp:<ipv4>:<port>; not starting",
@@ -159,15 +163,21 @@ class Radio(softnode.Case):
         self.assertIsNone(node.poll())
         self.assertEqual(self.bridge("late", port=port), port)
         self.seen("late.out", LINKED, 60)
+        # The bridge ends and starts again on its port: the node runs on and links again.
+        self.end(self.started[-1])
+        self.assertEqual(self.bridge("again", port=port), port)
+        self.seen("again.out", LINKED, 60)
+        self.assertIsNone(node.poll())
 
     def test_the_keepalive_holds_a_quiet_and_a_held_node(self):
         # The bridge sends a PING every 15 s and waits 10 s for the answer. A node that gets no turn
         # (SIGSTOP) answers late: 6 s is inside the answer time whenever the PING comes. The two other
-        # bridges send a PING every 5 s, so one falls into the first 5 s of a 16 s hold: with 20 s for
-        # the answer the link stays, with the bridge's own 10 s it is lost (the control).
+        # bridges send a PING every 5 s and every 3 s, so one falls into the first seconds of a 16 s
+        # hold: with 20 s for the answer the link stays, with the bridge's own 10 s it is lost 3 s
+        # before the hold ends (the control).
         cases = (("steady", (), 6, False),
                  ("roomy", ("--ping-interval-ms", 5000, "--pong-timeout-ms", 20000), 16, False),
-                 ("strict", ("--ping-interval-ms", 5000, "--pong-timeout-ms", 10000), 16, True))
+                 ("strict", ("--ping-interval-ms", 3000, "--pong-timeout-ms", 10000), 16, True))
         nodes = {name: self.node(f"{name}-node", number, self.bridge(name, *options))
                  for number, (name, options, _, _) in enumerate(cases, 1)}
         for name in nodes:
@@ -204,7 +214,8 @@ class Radio(softnode.Case):
         self.assertEqual(self.count("guarded.out", LINKED), 0)
 
     def test_the_page_answers_while_the_radio_is_linked(self):
-        # The radio part sits in every connect() and send() of the program; the page's own must pass.
+        # The radio part sits in every send() of the program; the page's own must pass. (The page makes no
+        # connect(); that only the glue's goes to the bridge is a unit check, test/test_softnode_radio.)
         web = softnode.free_port()
         self.node("new", 1, self.bridge("bridge"), f"--net_port_80={web}")
         self.seen("bridge.out", LINKED, 30)
@@ -229,7 +240,7 @@ class Radio(softnode.Case):
         self.say(node, "B", "--mheard")
         self.assertIn("rssi=-77dBm", self.seen("B.out", "[MH] call=XX0AAA-1 ", 10))
         # Control: a bridge whose daemon is not there says so and gives the node no radio.
-        nowhere = ("--backend", "loraham", "--data-socket", self.work / "d.sock", "--conf-socket", self.work / "c.sock")
+        nowhere = ("--backend", "loraham", "--data-socket", "d.sock", "--conf-socket", "c.sock")
         self.node("deaf", 2, self.bridge("lonely", *nowhere))
         self.seen("lonely.out", "[loraham] cannot start daemon connect", 30)
         self.assertEqual(self.count("lonely.out", LINKED), 0)

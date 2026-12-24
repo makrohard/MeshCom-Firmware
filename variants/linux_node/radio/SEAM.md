@@ -72,7 +72,8 @@ to the air and after no other.
 - with the bridge binary (`tools/check full --bridge <binary>`, bridge 609fcabca = v0.4.0, its fake radio):
   a new node links with the power of its settings and a bridge that allows less refuses it; a position
   report and a text go out and the bridge's answer reaches the firmware ("RF-sent"), nothing goes out
-  without a call sign; a node that started before its bridge links when the bridge comes; the keepalive
+  without a call sign; a node that started before its bridge links when the bridge comes, and again after the
+  bridge was started again; the keepalive
   cases above; the password file, right and wrong; MeshCom's page still answers while the radio is linked.
 - with a loraham-pi-control checkout too (`SOFTNODE_LHPC=<checkout>`): the bridge's real backend against
   simulated LoRaHAM daemons (`checks/radio/fake_daemon.py` starts LHPC's own stand-in, one per node, wired
