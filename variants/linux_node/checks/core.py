@@ -33,11 +33,11 @@ class ConsoleFromAFile(softnode.Case):
     """Nodes on the simulated clock whose standard input is a file; --deepsleep, the firmware's own
     command, ends such a node with 0."""
 
-    def said(self, name, lines):
+    def said(self, name, lines, zone=None):
         """The console output of a node that got `lines` and ended by itself."""
         (self.work / f"{name}.in").write_text(lines)
         with open(self.work / f"{name}.in") as file:
-            node = self.start(name, "--clock=sim", "--net_off=1", stdin=file)
+            node = self.start(name, "--clock=sim", "--net_off=1", stdin=file, zone=zone)
             self.assertEqual(node.wait(timeout=120), 0, f"{name}: the node did not end by its --deepsleep line")
         return (self.work / f"{name}.out").read_text(errors="replace")
 
@@ -47,6 +47,12 @@ class ConsoleFromAFile(softnode.Case):
         self.assertIn("Call: <", first, "no answer to --info")
         # Each node starts in a new folder: the first start in a folder writes the settings and says so.
         self.assertEqual(first, self.said("second", lines))
+
+    def test_the_nodes_times_do_not_follow_the_time_zone_of_the_pc(self):
+        lines = "--pos\n--deepsleep\n"  # --pos shows the node's date and time
+        here = self.said("utc", lines, zone="UTC")
+        self.assertIn("DATE: 2000.01.01 00:00:0", here, "the node's own start date, as on a board without GPS")
+        self.assertEqual(here, self.said("far", lines, zone="Pacific/Kiritimati"))
 
     def test_a_restarted_node_reads_on_behind_the_line_that_restarted_it(self):
         said = self.said("node", "--reboot\n@3000 --info\n@4000 --deepsleep\n")

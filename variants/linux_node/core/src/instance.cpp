@@ -61,12 +61,16 @@ void set_pair(const std::string &pair, bool overwrite) {
 
 extern "C" {
 
-void port_init(int argc, char **argv) {
-    g_argv = argv;
-    // The board has no time zone: the firmware's mktime() and localtime_r() count in UTC and it adds its
-    // own offset setting. Without this the node would take the PC's zone.
+// The board has no time zone: the firmware's mktime() and localtime_r() count in UTC and it adds its own
+// offset setting. Without this the node would take the PC's zone. It runs before every object of the
+// program is made: the firmware's clock object calls mktime() while it is made, so before main().
+__attribute__((constructor(101))) static void use_utc(void) {
     setenv("TZ", "UTC0", 1);
     tzset();
+}
+
+void port_init(int argc, char **argv) {
+    g_argv = argv;
     for (int i = 1; i < argc; i++) {
         if (strncmp(argv[i], "--", 2) != 0) usage("arguments are --key=value");
         set_pair(argv[i] + 2, true);

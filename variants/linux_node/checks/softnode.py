@@ -61,13 +61,14 @@ class Case(unittest.TestCase):
         self.started = []
         self.addCleanup(self.end_all)
 
-    def start(self, name, *arguments, program=None, folder=None, stdin=subprocess.PIPE):
+    def start(self, name, *arguments, program=None, folder=None, stdin=subprocess.PIPE, zone=None):
         """Start a node (or `program`) with the folder self.work/<folder or name>; its output goes to
-        self.work/<name>.out and <name>.err. Returns the process; write console lines to its stdin."""
+        self.work/<name>.out and <name>.err. Returns the process; write console lines to its stdin.
+        `zone` is the time zone the PC seems to have for it (TZ)."""
         with open(self.work / f"{name}.out", "ab") as out, open(self.work / f"{name}.err", "ab") as err:
             process = subprocess.Popen(
                 [str(program or NODE), f"--dir={self.work / (folder or name)}", *map(str, arguments)],
-                stdin=stdin, stdout=out, stderr=err, cwd=self.work)
+                stdin=stdin, stdout=out, stderr=err, cwd=self.work, env=dict(os.environ, TZ=zone) if zone else None)
         self.started.append(process)
         return process
 
