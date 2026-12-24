@@ -3,15 +3,18 @@
 
   run_mesh.py TEST.mesh --dir DIR [-D name=value]... [--replay] [--limit SECONDS]
 
-TEST.mesh is a plain text file (a line that starts with '#' is a comment):
+TEST.mesh is one plain text file for the air and for this runner (a line that starts with
+'#' is a comment). The air reads the lines that say which node hears which (seed, node,
+link: top of air/src/layout.h). The runner reads the lines that begin with one of its five
+words (WORDS below) and leaves every other line to the air, which refuses what it does not
+know. So every line has one strict reader:
 
-  layout line3.layout            the air's layout file, path relative to TEST.mesh
   until 6000                     simulated milliseconds the mesh runs
-  run {bin}/air-standin --radio unix:{dir}/{node}.radio --clock unix:{dir}/{node}.clock
-                                 the command of every node; {node} = its name in the layout,
+  run {node_bin} --dir={dir}/{node} --clock=sim:unix:{dir}/{node}.clock --radio=unix:{dir}/{node}.radio
+                                 the command of every node; {node} = its name in the file,
                                  {dir} = the run folder, other {names} come from -D;
                                  quotes as in a shell keep words together
-  args A --send 1000:hello       more arguments for one node
+  args A --seed=101              more arguments for one node
   input A --setcall XX0XX-1      one line for that node's standard input (its console); the
                                  node finds all its input lines waiting when it starts
   expect 1 air.log RX B from=A   that many lines of that file in the run folder hold all
@@ -19,8 +22,8 @@ TEST.mesh is a plain text file (a line that starts with '#' is a comment):
 
 The run folder is DIR/run, made new each time. Per node X it gets X.in (the input lines),
 X.out and X.err (the node's output) and the folder X/ (the node's working folder), beside
-what the air writes there (air.log, X.radio, X.clock). The nodes are those of the layout
-file. A node must not end before the air; when the air has ended, a node that still runs
+what the air writes there (air.log, X.radio, X.clock). The nodes are those of the file's
+node lines. A node must not end before the air; when the air has ended, a node that still runs
 is ended, and its exit code is not looked at.
 
 --replay runs the mesh twice in the same folder (the first run is kept as DIR/first) and
@@ -43,6 +46,8 @@ import time
 AIR_START_S = 10    # real seconds the air may take to make its sockets
 NODE_END_S = 5      # real seconds a node gets to end by itself after the air ended
 NETWORK_ON = "[NET ]...network on"  # a node's word that it uses the PC's network
+# First words of the runner's lines in a mesh file; the air skips these lines (kRunnerWords, air/src/layout.cpp).
+WORDS = ("until", "run", "args", "input", "expect")
 
 
 class BadFile(Exception):
@@ -50,18 +55,16 @@ class BadFile(Exception):
 
 
 def read_test(path):
-    """The mesh test file as a dict; BadFile names the line that is wrong."""
-    test = {"layout": None, "until": None, "run": None, "args": {}, "input": {}, "expect": []}
+    """The runner's lines of the mesh file as a dict; BadFile names the line that is wrong."""
+    test = {"mesh": os.path.abspath(path), "until": None, "run": None, "args": {}, "input": {}, "expect": []}
     with open(path, encoding="utf-8") as handle:
         for number, raw in enumerate(handle, 1):
-            if not raw.strip() or raw.lstrip().startswith("#"):
-                continue
+            if not raw.strip() or raw.split()[0] not in WORDS:
+                continue  # empty, or a line of the air
             try:
                 words = shlex.split(raw)
                 key, rest = words[0], words[1:]
-                if key == "layout" and len(rest) == 1:
-                    test["layout"] = os.path.join(os.path.dirname(os.path.abspath(path)), rest[0])
-                elif key == "until" and len(rest) == 1:
+                if key == "until" and len(rest) == 1:
                     test["until"] = int(rest[0])
                 elif key == "run" and rest:
                     test["run"] = rest
@@ -77,7 +80,7 @@ def read_test(path):
                     raise ValueError
             except ValueError:
                 raise BadFile(f"{path}:{number}: not understood: {raw.strip()}") from None
-    for key in ("layout", "until", "run"):
+    for key in ("until", "run"):
         if test[key] is None:
             raise BadFile(f"{path}: no '{key}' line")
     return test
@@ -91,17 +94,20 @@ def run_once(test, air, run_dir, names, limit_s):
     nodes = {}
     with open(os.path.join(run_dir, "air.err"), "wb") as air_err:
         air_proc = subprocess.Popen(
-            [air, "--layout", test["layout"], "--dir", run_dir, "--clock", "sim", "--until", str(test["until"])],
+            [air, "--mesh", test["mesh"], "--dir", run_dir, "--clock", "sim", "--until", str(test["until"])],
             stdout=subprocess.PIPE, stderr=air_err, bufsize=0)  # unbuffered: _read_line looks at the pipe itself
     try:
         # The air prints "air ready ..." when its sockets are there, or ends with an error.
         ready = _read_line(air_proc, AIR_START_S)
         if not ready.startswith("air ready"):
-            return [f"the air did not start (see {run_dir}/air.err)"]
+            air_proc.terminate()  # ended already, or hangs without a word
+            air_proc.wait()
+            with open(os.path.join(run_dir, "air.err"), encoding="utf-8", errors="replace") as said:
+                return [f"the air did not start: {said.read().strip() or 'it said nothing'}"]
         node_names = sorted(f[:-len(".radio")] for f in os.listdir(run_dir) if f.endswith(".radio"))
         unknown = [n for n in list(test["args"]) + list(test["input"]) if n not in node_names]
         if unknown:
-            return [f"args or input for {unknown[0]}: no such node in the layout"]
+            return [f"args or input for {unknown[0]}: no such node in the mesh file"]
         for name in node_names:
             values = dict(names, dir=run_dir, node=name)
             try:

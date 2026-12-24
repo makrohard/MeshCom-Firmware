@@ -1,11 +1,19 @@
-# Three real MeshCom nodes in a line (real3.layout): the check of the clock's promise.
+# Three real MeshCom nodes in a line: the check of the clock's promise.
 # Call: run_mesh.py <this file> --dir <folder> -D bin=<dir of meshcom-air> -D node_bin=<path of
 # meshcom-node> -D seed=1 [--replay].
 # A frame of A reaches B and one of B reaches C. At each arrival, and at the end of each
 # node's own frame, the air checks that it had promised that node no free time past this
 # moment; it ends with exit code 5 otherwise (top of air/src/main.cpp), which fails this
 # run. The lines below show the arrivals at the air and on the receiving node's console.
-layout real3.layout
+#
+# Three nodes in a line, A - B - C: A and C do not hear each other.
+seed 3
+node A
+node B start=2470
+node C start=5280
+link A B rssi=-95 snr=5
+link B C rssi=-95 snr=5
+
 until 60000
 run {node_bin} --dir={dir}/{node} --clock=sim:unix:{dir}/{node}.clock --radio=unix:{dir}/{node}.radio
 args A --seed={seed}01

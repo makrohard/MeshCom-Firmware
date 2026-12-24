@@ -1,4 +1,4 @@
-// layout.h — the plain text file that says which node hears which.
+// layout.h — the air's lines of a mesh file: the plain text that says which node hears which.
 //
 //   seed 42
 //   node A                                   one line per node
@@ -8,8 +8,10 @@
 //
 // loss is a share 0..1, delay and start are in ms, rssi in dBm, snr in dB. start works with
 // --clock sim only: the node's own clock begins at that time of the air. Two nodes with
-// no link line do not hear each other. '#' starts a comment. Any line the
-// parser does not understand is an error with its line number.
+// no link line do not hear each other. '#' starts a comment. The same file holds the lines
+// of tools/run_mesh.py (until, run, args, input, expect): the air skips a line that begins
+// with one of these five words and reads none of it. Any other line the parser does not
+// understand is an error with its line number.
 #ifndef AIR_LAYOUT_H
 #define AIR_LAYOUT_H
 

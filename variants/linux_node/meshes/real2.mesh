@@ -5,7 +5,12 @@
 # which a node says its network is on. Each node sets its callsign on its console, which
 # restarts it as on a board. Nodes are switched on one after the other: nodes switched on in
 # the same instant send their beacons in the same instant for ever.
-layout real2.layout
+#
+seed 1
+node A
+node B start=7300
+link A B rssi=-90 snr=8
+
 until 300000
 run {node_bin} --dir={dir}/{node} --clock=sim:unix:{dir}/{node}.clock --radio=unix:{dir}/{node}.radio
 args A --seed={seed}01

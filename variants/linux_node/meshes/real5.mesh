@@ -1,11 +1,23 @@
-# Five real MeshCom nodes in a line (real5.layout).
+# Five real MeshCom nodes in a line.
 # Call: run_mesh.py <this file> --dir <folder> -D bin=<dir of meshcom-air> -D node_bin=<path of
 # meshcom-node> -D seed=1 [--replay]. Another -D seed gives the nodes other seeds, so another run.
 # On a simulated clock a node keeps its network off by itself, and the runner fails a run in
 # which a node says its network is on. Each node sets its callsign on its console, which
 # restarts it as on a board. Nodes are switched on one after the other: nodes switched on in
 # the same instant send their beacons in the same instant for ever.
-layout real5.layout
+#
+# Five nodes in a line, N1 - N2 - N3 - N4 - N5; each hears only the next one on either side.
+seed 5
+node N1
+node N2 start=2470
+node N3 start=5280
+node N4 start=8430
+node N5 start=11920
+link N1 N2 rssi=-95 snr=5
+link N2 N3 rssi=-95 snr=5
+link N3 N4 rssi=-95 snr=5
+link N4 N5 rssi=-95 snr=5
+
 until 300000
 run {node_bin} --dir={dir}/{node} --clock=sim:unix:{dir}/{node}.clock --radio=unix:{dir}/{node}.radio
 args N1 --seed={seed}01

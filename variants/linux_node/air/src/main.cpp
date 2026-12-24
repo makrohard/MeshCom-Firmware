@@ -1,20 +1,20 @@
 // meshcom-air — the simulated air as one program.
 //
-//   meshcom-air --layout FILE --dir DIR [--clock real|sim] [--until MS] [--log FILE]
+//   meshcom-air --mesh FILE --dir DIR [--clock real|sim] [--until MS] [--log FILE]
 //
-// For every `node X` of the layout file it makes, in DIR:
+// FILE is a mesh file (top of layout.h). For every `node X` of it the air makes, in DIR:
 //   X.radio   unix socket; the node connects here with MeshCom's external-radio protocol
 //   X.port    text "127.0.0.1:<port>": the same over TCP (clock real only)
 //   X.clock   unix socket of the one clock (clock sim only)
 // and writes one line per event to DIR/air.log. On stdout: "air ready ..." = the sockets are
 // there; "air done" = the run is over, the sockets close after this line.
-// Exit code: 0 = ran to --until (or, without --until, to a signal), 2 = bad call or layout,
+// Exit code: 0 = ran to --until (or, without --until, to a signal), 2 = bad call or mesh file,
 // 3 = a node did not answer the clock, 4 = stopped by a signal before --until,
 // 5 = --clock sim: something reached a node before the free time the air had promised it.
 //
 // --clock real: the PC's clock runs the air. For a user's node, a bridge, an emulator.
 // --clock sim:  the air keeps one virtual time and every node's clock follows it, so the
-//   same layout file and seed give the same air.log every time, as fast as the nodes
+//   same mesh file and seed give the same air.log every time, as fast as the nodes
 //   compute. Lines on X.clock, all times in microseconds of the air's time:
 //     air:  GO <now> <free>   when the node connects, and when the time it waits for is reached
 //     node: WAIT <until>      the node is at <until> (or sleeps until then) and blocks for GO
@@ -348,7 +348,7 @@ private:
 };
 
 int usage() {
-    std::fprintf(stderr, "usage: meshcom-air --layout FILE --dir DIR [--clock real|sim] [--until MS] [--log FILE]\n");
+    std::fprintf(stderr, "usage: meshcom-air --mesh FILE --dir DIR [--clock real|sim] [--until MS] [--log FILE]\n");
     return 2;
 }
 
@@ -361,7 +361,7 @@ int main(int argc, char** argv) {
         const std::string a = argv[i];
         if (i + 1 >= argc) return usage();
         const std::string v = argv[++i];
-        if (a == "--layout") layout_path = v;
+        if (a == "--mesh") layout_path = v;
         else if (a == "--dir") dir = v;
         else if (a == "--log") log_path = v;
         else if (a == "--clock" && (v == "real" || v == "sim")) clock = v;

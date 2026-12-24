@@ -1,4 +1,0 @@
-seed 1
-node A
-node B start=7300
-link A B rssi=-90 snr=8

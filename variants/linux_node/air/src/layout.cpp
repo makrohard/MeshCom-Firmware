@@ -1,9 +1,11 @@
 #include "layout.h"
 
+#include <algorithm>
 #include <cerrno>
 #include <cmath>
 #include <cstdlib>
 #include <fstream>
+#include <iterator>
 #include <sstream>
 
 namespace air {
@@ -60,6 +62,12 @@ int Layout::index(const std::string& name) const {
     return -1;
 }
 
+// First words of the lines that tools/run_mesh.py reads from the same file (its WORDS).
+const char* const kRunnerWords[] = {"until", "run", "args", "input", "expect"};
+static bool runner_word(const std::string& w) {
+    return std::find(std::begin(kRunnerWords), std::end(kRunnerWords), w) != std::end(kRunnerWords);
+}
+
 bool parse_layout(std::istream& in, Layout& out, std::string& err) {
     struct LinkLine { int line; int a; int b; bool one_way; Link link; };
     Layout lay;
@@ -79,6 +87,7 @@ bool parse_layout(std::istream& in, Layout& out, std::string& err) {
         std::vector<std::string> w;
         for (std::string s; words >> s;) w.push_back(s);
         if (w.empty()) continue;
+        if (runner_word(w[0])) continue;  // read by the runner, strictly, not here
 
         if (w[0] == "seed") {
             double v = 0;
