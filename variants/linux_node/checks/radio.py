@@ -1,21 +1,29 @@
 """Proofs of the radio connection on the built node. No radio is used in any of them.
 
 Always: the start settings of the radio part. With a bridge binary (SOFTNODE_BRIDGE, checks/softnode.py):
-the node against the real meshcom-loraham-bridge and its built-in fake radio.
+the node against the real meshcom-loraham-bridge and its built-in fake radio. With a loraham-pi-control
+checkout too (SOFTNODE_LHPC): the bridge's real backend against simulated LoRaHAM daemons
+(radio/fake_daemon.py), so that a frame travels daemon -> bridge -> MeshCom's glue -> firmware.
 """
 import itertools
+import os
 import re
 import signal
 import subprocess
+import sys
 import time
 import unittest
+from pathlib import Path
 
 import softnode
 from page import fetch
 
 READY = "[BOOT];ready"  # the firmware's line when setup() is through
 LINKED = "XR configured: power"  # the bridge's line when a node's radio setting is accepted
+LHPC = os.environ.get("SOFTNODE_LHPC", "")
 STOPS = itertools.count(1)  # numbers the stop lines of say()
+# A position report as MeshCom puts it on the air: XX0AAA-1 at 10.0 N 20.0 E (sent by a node of this build).
+FRAME_OF_A = "21c990fcd9525858304141412d313e2a21313030302e30304e2f30323030302e303045232f4e310027880b3c29a7617e"
 
 
 class Radio(softnode.Case):
@@ -45,6 +53,22 @@ class Radio(softnode.Case):
         self.program(name, [softnode.BRIDGE, "--port", port, "--max-power", ceiling, *options])
         line = self.seen(f"{name}.out", "listening on 127.0.0.1:", 5)
         return int(re.search(r"127\.0\.0\.1:(\d+)", line).group(1))
+
+    def daemons(self, *names):
+        """Start one simulated LoRaHAM daemon per name, wired to each other; returns the process and
+        per name the bridge options that lead to its sockets."""
+        if not LHPC:
+            self.skipTest("no loraham-pi-control checkout: set SOFTNODE_LHPC")
+        starter = Path(__file__).parent / "radio/fake_daemon.py"
+        process = self.program("daemons", [sys.executable, starter, LHPC, *names], stdin=subprocess.PIPE)
+        self.seen("daemons.out", "ready", 20)
+        sockets = {}
+        for line in (self.work / "daemons.out").read_text().splitlines():
+            if line.startswith("sockets "):
+                _, name, data, conf = line.split()
+                sockets[name] = (data, conf)
+        return process, {name: ("--backend", "loraham", "--data-socket", data, "--conf-socket", conf)
+                         for name, (data, conf) in sockets.items()}
 
     def node(self, name, number, port, *more):
         """Start node <name> on this run's <number>-th address with its radio at the bridge on `port`."""
@@ -190,9 +214,25 @@ class Radio(softnode.Case):
         self.assertTrue("<html" in page and page.rstrip().endswith("</html>"), "the page did not arrive whole")
         self.assertEqual(self.count("bridge.out", "XR client disconnected"), 0)
 
-if __name__ == "__main__":
-    unittest.main()
+    # --- against the bridge's real backend and simulated daemons ---
 
+    def test_the_simulated_daemon_carries_frames_both_ways(self):
+        daemons, options = self.daemons("B")
+        node = self.named("B", 1, self.bridge("bridge", *options["B"]), "bridge", "XX0BBB-2")
+        self.say(node, "B", "--sendpos")
+        sent = self.seen("daemons.out", "tx B 21", 15)  # 0x21 = "!", a position report
+        self.assertIn(b"XX0BBB-2>".hex(), sent)
+        daemons.stdin.write(f"rx B {FRAME_OF_A} -77 4\n".encode())
+        daemons.stdin.flush()
+        # The firmware repeats a position report it hears, with its own call added to the path.
+        self.seen("daemons.out", b"XX0AAA-1,XX0BBB-2>".hex(), 15)
+        self.say(node, "B", "--mheard")
+        self.assertIn("rssi=-77dBm", self.seen("B.out", "[MH] call=XX0AAA-1 ", 10))
+        # Control: a bridge whose daemon is not there says so and gives the node no radio.
+        nowhere = ("--backend", "loraham", "--data-socket", self.work / "d.sock", "--conf-socket", self.work / "c.sock")
+        self.node("deaf", 2, self.bridge("lonely", *nowhere))
+        self.seen("lonely.out", "[loraham] cannot start daemon connect", 30)
+        self.assertEqual(self.count("lonely.out", LINKED), 0)
 
 if __name__ == "__main__":
     unittest.main()
