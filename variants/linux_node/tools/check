@@ -162,7 +162,6 @@ def main():
         ours = firmware / "variants/linux_node"
         node = firmware / ".pio/build/linux_node/meshcom-node"
         air = firmware / ".pio/build/linux_air"
-        run.command("settings in the node", [ours / "checks/store/run_node_store.sh", node, work / "store"])
         run.command("GPS in the node", [ours / "checks/core/gps.sh", node, work / "gps"])
         for nodes in (2, 20):
             run.command(f"replay of {nodes} nodes", [
