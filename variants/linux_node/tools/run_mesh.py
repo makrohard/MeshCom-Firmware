@@ -12,7 +12,8 @@ know. So every line has one strict reader:
   until 6000                     simulated milliseconds the mesh runs
   run {node_bin} --dir={dir}/{node} --clock=sim:unix:{dir}/{node}.clock --radio=unix:{dir}/{node}.radio
                                  the command of every node; {node} = its name in the file,
-                                 {dir} = the run folder, other {names} come from -D;
+                                 {dir} = the run folder (as the node sees it from its own
+                                 folder: ..), other {names} come from -D;
                                  quotes as in a shell keep words together
   args A --seed=101              more arguments for one node
   input A --setcall XX0XX-1      one line for that node's standard input (its console); the
@@ -25,9 +26,11 @@ know. So every line has one strict reader:
 
 The run folder is DIR/run, made new each time. Per node X it gets X.in (the input lines),
 X.out and X.err (the node's output) and the folder X/ (the node's working folder), beside
-what the air writes there (air.log, X.radio, X.clock). The nodes are those of the file's
-node lines. A node must not end before the air; when the air has ended, a node that still runs
-is ended, and its exit code is not looked at.
+what the air writes there (air.log, X.radio, X.clock). The air starts in the run folder and
+a node in its folder X/, and both name the sockets by relative paths: the path of a Unix
+socket holds only 107 characters, and so a long path of DIR does no harm. The nodes are
+those of the file's node lines. A node must not end before the air; when the air has ended,
+a node that still runs is ended, and its exit code is not looked at.
 
 --replay runs the mesh twice in the same folder (the first run is kept as DIR/first) and
 also fails when air.log or any node's output differs between the two runs.
@@ -101,8 +104,9 @@ def run_once(test, air, run_dir, names, limit_s):
     nodes = {}
     with open(os.path.join(run_dir, "air.err"), "wb") as air_err:
         air_proc = subprocess.Popen(
-            [air, "--mesh", test["mesh"], "--dir", run_dir, "--clock", "sim", "--until", str(test["until"])],
-            stdout=subprocess.PIPE, stderr=air_err, bufsize=0)  # unbuffered: _read_line looks at the pipe itself
+            [air, "--mesh", test["mesh"], "--dir", ".", "--clock", "sim", "--until", str(test["until"])],
+            cwd=run_dir, stdout=subprocess.PIPE, stderr=air_err,
+            bufsize=0)  # unbuffered: _read_line looks at the pipe itself
     try:
         # The air prints "air ready ..." when its sockets are there, or ends with an error.
         ready = _read_line(air_proc, AIR_START_S)
@@ -116,7 +120,7 @@ def run_once(test, air, run_dir, names, limit_s):
         if unknown:
             return [f"args or input for {unknown[0]}: no such node in the mesh file"]
         for name in node_names:
-            values = dict(names, dir=run_dir, node=name)
+            values = dict(names, dir="..", node=name)  # the run folder, seen from the node's own folder
             try:
                 command = [word.format(**values) for word in test["run"] + test["args"].get(name, [])]
             except (KeyError, IndexError, ValueError) as error:
@@ -229,7 +233,7 @@ def main():
     parser.add_argument("--limit", type=int, default=300, help="real seconds one run may take (default 300)")
     args = parser.parse_args()
     names = dict(item.split("=", 1) for item in args.D if "=" in item)
-    air = names.get("air") or os.path.join(names.get("bin", ""), "meshcom-air")
+    air = os.path.abspath(names.get("air") or os.path.join(names.get("bin", ""), "meshcom-air"))
     try:
         test = read_test(args.test)
     except (OSError, BadFile) as error:

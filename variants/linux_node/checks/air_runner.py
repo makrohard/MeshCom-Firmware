@@ -23,16 +23,21 @@ def line_of(text, line):
     return text.split("\n").index(line) + 1
 
 
-class Runner(softnode.Case):
-    def run_mesh(self, text, *more, node=None):
-        """The runner on `text` as the mesh file self.work/test.mesh. Returns (exit code, all it printed)."""
+class Mesh(softnode.Case):
+    """What every proof on a mesh file needs: the runner on a mesh text."""
+
+    def run_mesh(self, text, *more, node=None, folder="mesh"):
+        """The runner on `text` as the mesh file self.work/test.mesh, with self.work/`folder` as its --dir.
+        Returns (exit code, all it printed)."""
         (self.work / "test.mesh").write_text(text, encoding="utf-8")
         done = subprocess.run(
-            [sys.executable, OURS / "tools/run_mesh.py", self.work / "test.mesh", "--dir", self.work / "mesh",
+            [sys.executable, OURS / "tools/run_mesh.py", self.work / "test.mesh", "--dir", self.work / folder,
              "-D", f"bin={softnode.AIR}", "-D", f"node_bin={node or softnode.NODE}", "-D", "seed=1",
              "--limit", "120", *more], capture_output=True, text=True, timeout=300)
         return done.returncode, done.stdout + done.stderr
 
+
+class Runner(Mesh):
     def wrapper(self, first_lines, arguments):
         """A program that does `first_lines` (shell) and then becomes the node with `arguments`."""
         path = self.work / "node-wrapper"
@@ -44,6 +49,12 @@ class Runner(softnode.Case):
         code, said = self.run_mesh(REAL2, "--replay")
         self.assertEqual(code, 0, said)
         self.assertIn("ok   replay: both runs gave the same air.log and node output", said)
+
+    def test_a_run_folder_with_a_long_path_passes(self):
+        folder = "/".join(["a-folder-with-a-long-name-0123456789"] * 4)
+        self.assertGreater(len(str(self.work / folder / "run/A.radio")), 107, "longer than a socket's path may be")
+        code, said = self.run_mesh(REAL2, folder=folder)
+        self.assertEqual(code, 0, said)
 
     def test_a_wrong_line_fails_the_run_and_names_file_and_line(self):
         wrong = (  # the good line, the wrong one, who refuses it, with which words
