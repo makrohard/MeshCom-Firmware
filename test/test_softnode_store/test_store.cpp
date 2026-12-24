@@ -12,16 +12,16 @@
 #include <nvs.h>
 #include <port.h>
 
+#include "../../variants/linux_node/checks/unit_child.h"
+
 #include <fcntl.h>
 #include <filesystem>
 #include <ftw.h>
 #include <functional>
 #include <linux/magic.h>
 #include <poll.h>
-#include <set>
 #include <signal.h>
 #include <string>
-#include <sys/prctl.h>
 #include <sys/stat.h>
 #include <sys/vfs.h>
 #include <sys/wait.h>
@@ -66,51 +66,21 @@ static std::string nodeDir(const std::string &root, const char *name) {
     return dir;
 }
 
-// ---- child processes: the only fork() and the only kill() of this file ----------------------------
-static std::set<pid_t> g_children;   // started here and not waited for yet
+// ---- child processes: fork() and kill() are in unit_child.h only -----------------------------------
+using unit_child::finish;
+using unit_child::stop;
 
 // Starts `step` as a node process on the folder `dir`. Returns the child's id, or -1: then the caller
 // fails its check. What the child writes to standard error goes to <g_work>/stderr.txt.
 static pid_t start(const std::string &dir, const std::function<int()> &step) {
-    fflush(stdout);
-    fflush(stderr);
-    pid_t parent = getpid();
-    pid_t pid = fork();
-    if (pid > 0) g_children.insert(pid);
-    if (pid != 0) return pid;
-    prctl(PR_SET_PDEATHSIG, SIGKILL);   // no child outlives a test run that died
-    if (getppid() != parent) _exit(99);
-    int err = open((g_work + "/stderr.txt").c_str(), O_WRONLY | O_CREAT | O_TRUNC, 0600);
-    if (err < 0 || dup2(err, 2) < 0) _exit(99);
-    std::string arg = "--dir=" + dir;
-    char *argv[] = {(char *)"test_store", (char *)arg.c_str(), nullptr};
-    port_init(2, argv);
-    _exit(step());
-}
-
-// Signals a child of this run that is still there; any other id is left alone.
-static void stop(pid_t pid, int sig) {
-    if (pid > 0 && g_children.count(pid)) kill(pid, sig);
-}
-
-// Waits for a child, at most 60 s. Returns its exit code, 128 + the signal that ended it,
-// or -1 (no such child, or it had to be killed here).
-static int finish(pid_t pid) {
-    if (pid <= 0 || !g_children.count(pid)) return -1;
-    int status = 0, answer = -1;
-    for (int ms = 0; ms < 60000; ms++) {
-        if (waitpid(pid, &status, WNOHANG) == pid) {
-            answer = WIFEXITED(status) ? WEXITSTATUS(status) : 128 + WTERMSIG(status);
-            break;
-        }
-        usleep(1000);
-    }
-    if (answer < 0) {
-        stop(pid, SIGKILL);
-        waitpid(pid, &status, 0);
-    }
-    g_children.erase(pid);
-    return answer;
+    return unit_child::start([&] {
+        int err = open((g_work + "/stderr.txt").c_str(), O_WRONLY | O_CREAT | O_TRUNC, 0600);
+        if (err < 0 || dup2(err, 2) < 0) return 99;
+        std::string arg = "--dir=" + dir;
+        char *argv[] = {(char *)"test_store", (char *)arg.c_str(), nullptr};
+        port_init(2, argv);
+        return step();
+    });
 }
 
 static int run(const std::string &dir, const std::function<int()> &step) { return finish(start(dir, step)); }
@@ -122,11 +92,7 @@ void setUp() {
 }
 
 void tearDown() {   // also after a failed check: no child and no folder in memory stays behind
-    while (!g_children.empty()) {
-        pid_t pid = *g_children.begin();
-        stop(pid, SIGKILL);
-        finish(pid);
-    }
+    unit_child::end_all();
     if (!g_shm.empty()) removeTree(g_shm);
     if (!g_work.empty()) removeTree(g_work);
     g_shm.clear();
