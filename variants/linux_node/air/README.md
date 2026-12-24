@@ -21,7 +21,8 @@ file: the air reads its lines (seed, node, link: top of `src/layout.h`), the run
 alone with the same file. `--replay` runs twice and fails on any difference. A node that says
 `[NET ]...network on` fails the run. Another `-D seed` gives another run. `meshes/`: `real2`, `real3`, `real5`,
 `real20` = two, three (a line), five (a line) and twenty real nodes; `hidden3` = three with a slow link and the
-outer two hidden from each other, read by `checks/air_links.py`.
+outer two hidden from each other, read by `checks/air_links.py`; `cable2` = one real node and a cable's end,
+read by `checks/air_cable.py`.
 The run folder may lie anywhere. Under `/dev/shm` all that the nodes write stays in memory; the result is the
 same as on disk (`real20`: the same `air.log`).
 `checks/air_stall.py` (full set) runs `real2` under `--clock real` beside a name server that never answers: node
@@ -31,8 +32,10 @@ under a user's own longer wait for a name (`RES_OPTIONS`) it does not, which is 
 A real board in the simulated mesh: `meshcom-air-cable --a <socket of a mesh node> --b <our bridge>` (top
 of `src/cable.cpp`). The mesh file calls that node a cable's end (`node X cable`, as in `meshes/cable2.mesh`). A
 cable cannot follow the simulated clock: such a mesh runs under `--clock real`, and under `--clock sim` the air
-refuses it with one line (`checks/air_cable.py`). The cable itself has no check yet (its old one ran against the
-prototype's stand-in node), and it was not run with a radio.
+refuses it with one line (`checks/air_cable.py`). The same file carries a frame each way between the real node
+and our bridge on a simulated LoRaHAM daemon (`tools/check` with `--bridge` and `--lhpc`), and a frame from each
+side sent before the cable is there does not cross. The cable carries no signal values: a node in the mesh sees
+those of the mesh file's link to the cable's end. It was not run with a radio.
 
 The one clock (rules: top of `src/main.cpp`): at one time the frames that end come first, in the order they
 were made; then the requests of every node that waits for that time are read, in the order of the `node` lines;

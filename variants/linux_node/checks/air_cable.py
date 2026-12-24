@@ -1,14 +1,18 @@
-"""Proofs of a cable's end in a mesh file (meshes/cable2.mesh): the simulated clock refuses it."""
+"""Proofs of a cable's end in a mesh file (meshes/cable2.mesh): the simulated clock refuses it, and on
+the real clock frames cross the cable both ways between the real node and our bridge."""
 import subprocess
 import unittest
 from pathlib import Path
 
 import softnode
+from radio import FRAME_OF_A, READY, Bridges
 
 MESH = Path(__file__).resolve().parents[1] / "meshes/cable2.mesh"
+# FRAME_OF_A with the call sign XX0CCC-3 written in: a frame that reaches the daemon before the cable is there.
+FRAME_OF_C = FRAME_OF_A.replace(b"AAA-1".hex(), b"CCC-3".hex())
 
 
-class Cable(softnode.Case):
+class Cable(Bridges):
     def air(self, clock):
         """The air alone on the mesh with a cable, started in the test's folder; returns the finished call."""
         return subprocess.run(
@@ -26,6 +30,60 @@ class Cable(softnode.Case):
         self.assertEqual((done.returncode, done.stderr), (0, ""))
         self.assertIn("air ready clock=real nodes=2", done.stdout)
         self.assertTrue((self.work / "air.log").exists())
+
+    def sent_by_b(self, node, line):
+        """The bytes (hex) of the frame that node B puts on the air for the console line `line`."""
+        frames = self.count("air/air.log", " TX B ")
+        self.say(node, "B", line)
+        return self.seen("air/air.log", " TX B ", 15, count=frames + 1).split(" hex=")[1]
+
+    def test_frames_cross_the_cable_both_ways_and_none_without_it(self):
+        # The real parts: a simulated LoRaHAM daemon X, our bridge on it, the air with the real node B, and
+        # the cable between the air's socket of X and the bridge. Every program runs in the test's folder
+        # and names the air's sockets as seen from there, so a deep folder does no harm.
+        (self.work / "air").mkdir()
+        daemons, options = self.daemons("X")
+        port = self.bridge("bridge", *options["X"])
+        self.program("air", [Path(softnode.AIR) / "meshcom-air", "--mesh", MESH, "--dir", "air", "--clock", "real"])
+        self.seen("air.out", "air ready", 10)
+        b = self.start("B", f"--net_addr={softnode.address(1)}", "--radio=unix:air/B.radio")
+        self.seen("B.out", READY, 30)
+        self.say(b, "B", "--setcall XX0BBB-2", "--setlat 10.0", "--setlon 20.0")
+        self.seen("B.out", READY, 40, count=2)
+        self.seen("air/air.log", " UP B", 20, count=2)
+
+        # Control first, no cable yet: a frame from each side. B sends its position by itself when it starts.
+        before_the_cable = self.seen("air/air.log", " TX B ", 20).split(" hex=")[1]
+        daemons.stdin.write(f"rx X {FRAME_OF_C} -77 4\n".encode())
+        daemons.stdin.flush()
+        # The bridge goes to its daemon only while a client is linked to it: the daemon has nobody to hand to.
+        self.seen("daemons.out", "lost X: no bridge is connected", 15)
+
+        self.program("cable", [Path(softnode.AIR) / "meshcom-air-cable", "--a", "unix:air/X.radio",
+                               "--b", f"127.0.0.1:{port}"])
+        self.seen("cable.out", " a UP", 20)
+        self.seen("cable.out", " b UP", 20)
+
+        # Mesh to board: a text of B reaches the daemon with the same bytes.
+        text = self.sent_by_b(b, "::hello over the cable")
+        self.seen("daemons.out", f"tx X {text}", 20)
+        self.seen("cable.out", " a>b SENT", 10)
+
+        # Board to mesh: a frame the daemon hears goes on the air as X's and B takes it. The signal values B
+        # shows are those of the mesh file's link: the cable carries none.
+        daemons.stdin.write(f"rx X {FRAME_OF_A} -77 4\n".encode())
+        daemons.stdin.flush()
+        self.assertIn(" TX X ", self.seen("air/air.log", f" hex={FRAME_OF_A}", 20))
+        self.assertIn(" from=X ", self.seen("air/air.log", " RX B ", 20))
+        self.seen("cable.out", " b>a SENT", 10)
+        self.say(b, "B", "--mheard")
+        self.assertIn("rssi=-83dBm", self.seen("B.out", "[MH] call=XX0AAA-1 ", 10))
+
+        # The control's end, by the bytes and not by a time: later frames crossed both ways, the two from
+        # before the cable never did.
+        self.assertNotIn(before_the_cable, (self.work / "daemons.out").read_text())
+        log = (self.work / "air/air.log").read_text()
+        self.assertNotIn(FRAME_OF_C, log)
 
 
 if __name__ == "__main__":
