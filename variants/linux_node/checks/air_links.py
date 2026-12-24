@@ -68,17 +68,22 @@ class Links(air_runner.Mesh):
 
     def test_two_senders_hidden_from_each_other_collide_at_the_node_between_them(self):
         log = self.air_log(HIDDEN3)
-        (a, a_start, a_end), (c, c_start, _) = text_frame(log, "A"), text_frame(log, "C")
-        # First the overlap itself: should a later firmware send at other times, this line fails.
-        self.assertTrue(a_start < c_start < a_end, "C's text must start while A's is on the air")
+        (a, a_start, a_end), (c, c_start, c_end) = text_frame(log, "A"), text_frame(log, "C")
+        # First the overlap itself, at B: A's frame is there 250000 us later (the delay of the link A > B),
+        # C's at once. Should a later firmware send at other times, this line fails.
+        self.assertTrue(a_start + 250000 < c_end and c_start < a_end + 250000, "the two texts must overlap at B")
         for number, sender in ((a, "A"), (c, "C")):
-            self.assertEqual(len([line for line in log if f" LOST B {number} from={sender} why=collision" in line]), 1)
+            lost = [line for line in log if f" LOST B {number} from={sender} why=collision" in line]
+            self.assertEqual(len(lost), 1, f"{sender}'s text at B")
             self.assertFalse([line for line in log if f" RX B {number} " in line])
 
     def test_two_senders_that_hear_each_other_do_not_collide(self):
         # Control: with a link between A and C, C finds the channel busy, waits, and B gets both texts.
         link = "link C B rssi=-83 snr=7\n"
-        self.run_mesh(air_runner.changed(link, link + "link A C rssi=-90 snr=5\n", HIDDEN3))  # the file's expects fail
+        code, said = self.run_mesh(air_runner.changed(link, link + "link A C rssi=-90 snr=5\n", HIDDEN3))
+        self.assertEqual(code, 1, said)  # of the file's expects these two fail, as A and C now hear each other
+        self.assertEqual(len(re.findall(r"^FAIL expect 0 air\.log RX [AC] from=[AC] ", said, re.M)), 2, said)
+        self.assertEqual(said.count("FAIL "), 3, said)  # the two and the last line: nothing else failed
         log = (self.work / "mesh/run/air.log").read_text(encoding="utf-8").splitlines()
         (a, _, a_end), (c, c_start, _) = text_frame(log, "A"), text_frame(log, "C")
         self.assertTrue([line for line in log if " BUSY C " in line and line.endswith(f" hears={a}")],
