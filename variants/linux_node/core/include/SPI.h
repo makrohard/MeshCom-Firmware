@@ -1,4 +1,4 @@
-// SPI on a PC: no bus in this build. Transfers return zeros. (A radio on Linux SPI comes with port/radio.)
+// SPI on a PC: no bus in this build. Transfers return zeros. (The radio is reached through the radio part, radio/.)
 #pragma once
 #include <stddef.h>
 #include <stdint.h>

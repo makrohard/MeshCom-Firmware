@@ -1,4 +1,4 @@
-# port/net: what is faked or missing, and what it costs a user
+# The net part: what is faked or missing, and what it costs a user
 - WiFi join (SSID, password, scan, channel, transmit power, power save, WPA3/PMF settings): accepted, change nothing. The PC's operating system owns the network; the node is online as soon as the firmware asks. Cost: the WiFi fields of the web page and console have no effect; signal values (RSSI, BSSID, channel) read 0.
 - Access-point mode: is the same online state on the PC's network, no own WiFi network is opened. Cost: no "MeshCom AP" to join with a phone; the page is reached over the PC's network instead.
 - Static IP (`WiFi.config`): accepted, changes nothing. The node's address is `net_addr` or the PC's own.

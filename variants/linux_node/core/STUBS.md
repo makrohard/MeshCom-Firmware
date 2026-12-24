@@ -1,4 +1,4 @@
-# port/core: what is faked or missing, and what it costs a user
+# The core: what is faked or missing, and what it costs a user
 
 Counted in MeshCom's headless file set at 2d81b305 (names / uses): console and serial 22 / 1110, time 14 / 984,
 FreeRTOS 35 / 405, pins and ADC 31 / 351, ESP system calls 105 / 317, heap 12 / 119, I2C and SPI 15 / 79,
@@ -40,7 +40,7 @@ MeshCom that uses one more name fails the build with that name; the answer is on
 - I2C (`Wire`): every address answers "nobody there". Cost: no display, no BME/INA/RTC sensors; the firmware
   reports them as not found and goes on.
 - SPI: transfers return 0. The radio never goes through it: the node uses MeshCom's external-radio backend
-  (port/radio). RadioLib is compiled in unchanged only because the firmware's files name its types.
+  (`radio/`). RadioLib is compiled in unchanged only because the firmware's files name its types.
 - Bluetooth: off through MeshCom's own switch `DISABLE_BLE`; `NimBLEDevice.h` here holds only the names the
   main file uses outside that switch. Cost: no phone app over Bluetooth; the page and the network ports stay.
 - Chip facts (`ESP.getChipModel` and friends): "Linux", revision 0, 4 MB flash, package 0.
