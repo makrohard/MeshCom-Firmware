@@ -12,10 +12,10 @@ same file:
     <type> <key> <value>
     end <number of keys>
 
-Types: `i8 u8 u16 i32 u32 flt dbl str blob`, the ones the firmware uses. Integers are decimal, `flt` and
-`dbl` are written with enough digits to come back bit for bit, `blob` is hex. In a `str` the value is the
-rest of the line as it is (UTF-8, spaces at the ends count); only `\\`, `\n`, `\r` and `\xHH` (other
-control bytes) are escaped.
+Types: `i8 u8 u16 i32 u32 flt dbl str blob`, the ones that this node's firmware files use. Integers are
+decimal, `flt` and `dbl` are written with enough digits to come back bit for bit, `blob` is hex. In a
+`str` the value is the rest of the line as it is (UTF-8, spaces at the ends count); only `\\`, `\n`,
+`\r` and `\xHH` (other control bytes) are escaped.
 A person or LHPC can read and write these files while the node is stopped.
 
 ## Safe against a power cut

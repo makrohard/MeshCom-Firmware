@@ -79,7 +79,6 @@ static int hexValue(char c) {
 template <typename T> static bool intFromText(const std::string &text, std::string &data) {
     if (text.empty() || !(isdigit((unsigned char)text[0]) || (text[0] == '-' && std::is_signed<T>::value))) return false;
     char *end;
-    errno = 0;
     T v;
     if (std::is_signed<T>::value) {
         long long n = strtoll(text.c_str(), &end, 10);
@@ -90,7 +89,7 @@ template <typename T> static bool intFromText(const std::string &text, std::stri
         if (n > std::numeric_limits<T>::max()) return false;
         v = (T)n;
     }
-    if (errno || *end) return false;
+    if (*end) return false;
     data.assign((const char *)&v, sizeof v);
     return true;
 }

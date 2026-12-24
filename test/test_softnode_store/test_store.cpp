@@ -214,6 +214,8 @@ static void test_every_type_comes_back_bit_for_bit() {
     TEST_ASSERT_EQUAL_INT(0, run(a, findsTypes));
     std::string text = readFile(a + "/nvs/Types.txt");
     TEST_ASSERT_NOT_NULL(strstr(text.c_str(), "\nu32 u32 4294967295\n"));
+    TEST_ASSERT_NOT_NULL(strstr(text.c_str(), "\nu16 u16 65535\n"));
+    TEST_ASSERT_NOT_NULL(strstr(text.c_str(), "\ni32 i32 -2147483648\n"));
     TEST_ASSERT_NOT_NULL(strstr(text.c_str(), "\ni8 i8 -128\n"));
     TEST_ASSERT_NOT_NULL(strstr(text.c_str(), "\nstr odd  line1\\nline2\\r back\\\\slash \\x01 \xc3\xbc end \n"));
     TEST_ASSERT_TRUE(text.size() > 7);
