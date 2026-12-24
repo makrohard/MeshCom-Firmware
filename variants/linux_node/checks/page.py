@@ -6,12 +6,14 @@ the PC; only two name lookups do (MeshCom's server and its time server).
 import hashlib
 import hmac
 import http.client
+import itertools
 import unittest
 
 import softnode
 
 READY = "[BOOT];ready"  # the firmware's line when setup() is through; the page answers from then on
 PASSWORD = "proof-pw"
+STOPS = itertools.count(1)  # numbers the last line of every say()
 
 
 def fetch(address, port, path, cookie=""):
@@ -37,11 +39,16 @@ def login(address, port, password):
     return status, cookie
 
 
-def say(case, node, name, line):
-    """A console line to the node `name` of a test. The node echoes what it reads: the echo is waited for."""
-    node.stdin.write(line.encode() + b"\n")
+def say(case, node, name, *lines):
+    """Console lines to the node `name` of a test; returns when the node has run them all.
+    MeshCom reads its console letter by letter and runs line after line. Its echo is no sign that a line
+    has run: the node's other output falls between the letters. So a last line follows that MeshCom does
+    not know, and its answer to that one, a whole line of its own, is waited for."""
+    stop = f"--proof-stop-{next(STOPS):03d}"
+    node.stdin.write("".join(f"{line}\n" for line in (*lines, stop)).encode())
     node.stdin.flush()
-    case.assertTrue(case.wait_line(f"{name}.out", line, 10), f"node {name} did not read: {line}")
+    case.assertTrue(case.wait_line(f"{name}.out", f"...wrong command {stop}", 20),
+                    f"node {name} did not run its console lines: {lines}")
 
 
 def net_lines(case, name):
@@ -61,8 +68,7 @@ class Page(softnode.Case):
         # server switched on.
         for name, node in nodes.items():
             self.assertTrue(self.wait_line(f"{name}.out", READY, 30), f"node {name} did not start")
-            for line in (f"--setcall {calls[name]}", "--setssid linux", "--setpwd linux", "--webserver on"):
-                say(self, node, name, line)
+            say(self, node, name, f"--setcall {calls[name]}", "--setssid linux", "--setpwd linux", "--webserver on")
         # MeshCom restarts the node by itself 15 s after the WiFi settings.
         for name in nodes:
             self.assertTrue(self.wait_line(f"{name}.out", READY, 40, count=2),
