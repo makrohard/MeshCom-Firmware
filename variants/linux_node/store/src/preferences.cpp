@@ -221,7 +221,10 @@ static Store &store() {
     if (mkdir(dir.c_str(), 0700) != 0 && errno != EEXIST) refuse(dir, 0, strerror(errno));
     DIR *d = opendir(dir.c_str());
     if (!d) refuse(dir, 0, strerror(errno));
-    while (struct dirent *ent = readdir(d)) {
+    for (;;) {
+        errno = 0;   // readdir() answers NULL after the last entry and at an error; errno tells them apart
+        struct dirent *ent = readdir(d);
+        if (!ent) break;
         std::string file = ent->d_name;
         size_t dot = file.rfind('.');
         std::string ext = dot == std::string::npos ? "" : file.substr(dot);
@@ -231,6 +234,7 @@ static Store &store() {
         if (!goodSpaceName(name)) refuse(dir + "/" + file, 0, "the file name is not a namespace name");
         loadFile(dir + "/" + file, all[name]);
     }
+    if (errno) refuse(dir, 0, strerror(errno));   // a folder read in part is no empty folder
     closedir(d);
     return all;
 }

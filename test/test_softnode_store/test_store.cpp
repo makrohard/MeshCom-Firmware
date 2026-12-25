@@ -14,6 +14,8 @@
 
 #include "../../variants/linux_node/checks/unit_child.h"
 
+#include <dirent.h>
+#include <dlfcn.h>
 #include <fcntl.h>
 #include <filesystem>
 #include <ftw.h>
@@ -272,6 +274,37 @@ static void test_damaged_file_stops_the_node_and_stays_untouched() {
     writeFile(copy, "u8 a 1\nend 1\n");
     TEST_ASSERT_EQUAL_INT(78, run(dir, findsA));
     TEST_ASSERT_NOT_NULL(strstr(readFile(g_work + "/stderr.txt").c_str(), (copy + ": the file name is not a namespace name").c_str()));
+}
+
+// ---- a settings folder that cannot be listed stops the node and stays as it is ---------------------
+// The checks' own readdir(): it is the C library's, but for a child that sets g_listingFails. There it
+// answers as a failing disk does: no entry, and errno says why.
+static bool g_listingFails = false;
+struct dirent *readdir(DIR *folder) {
+    static const auto real = (struct dirent *(*)(DIR *))dlsym(RTLD_NEXT, "readdir");
+    if (!g_listingFails) return real(folder);
+    errno = EIO;
+    return nullptr;
+}
+
+static int savesWhileTheListingFails() {
+    g_listingFails = true;
+    Preferences p;
+    if (!p.begin("Bad", false)) return 2;
+    p.putUChar("a", 2);
+    p.end();
+    return 0;
+}
+
+static void test_folder_that_cannot_be_listed_stops_the_node_and_stays_untouched() {
+    const std::string dir = nodeDir(g_work, "unlisted"), file = dir + "/nvs/Bad.txt", text = "u8 a 1\nu8 b 7\nend 2\n";
+    writeFile(file, text);
+    TEST_ASSERT_EQUAL_INT(78, run(dir, savesWhileTheListingFails));
+    std::string said = readFile(g_work + "/stderr.txt");
+    TEST_ASSERT_NOT_NULL_MESSAGE(strstr(said.c_str(), (dir + "/nvs: " + strerror(EIO)).c_str()), said.c_str());
+    TEST_ASSERT_TRUE(readFile(file) == text);
+    // control: the same folder, listed by the C library, reads
+    TEST_ASSERT_EQUAL_INT(0, run(dir, findsA));
 }
 
 // ---- S3, S5, S7: restart, power cut before the save, leftover of a cut save -----------------------
@@ -584,6 +617,7 @@ int main(int, char **) {
     UNITY_BEGIN();
     RUN_TEST(test_every_type_comes_back_bit_for_bit);
     RUN_TEST(test_damaged_file_stops_the_node_and_stays_untouched);
+    RUN_TEST(test_folder_that_cannot_be_listed_stops_the_node_and_stays_untouched);
     RUN_TEST(test_values_survive_a_restart);
     RUN_TEST(test_power_cut_before_the_save_keeps_the_old_file_whole);
     RUN_TEST(test_leftover_of_a_cut_save_is_removed_at_the_next_start);

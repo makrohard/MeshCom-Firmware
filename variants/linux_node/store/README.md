@@ -26,8 +26,9 @@ A person or LHPC can read and write these files while the node is stopped.
 - A leftover `.tmp` of a cut save is removed at the next start.
 - All files are read and checked at the first use. A file that does not read as written (cut off, unknown
   type, value that does not fit, key twice, wrong count in the end line) stops the node with exit code 78
-  and a message that names file and line; nothing is overwritten. Starting with factory settings instead
-  would put a node without its callsign on the air and destroy the rest of the file at the next save.
+  and a message that names file and line; nothing is overwritten. A settings folder that cannot be listed
+  (a failing disk) stops it in the same way. Starting with factory settings instead would put a node
+  without its callsign on the air and destroy the rest of the file at the next save.
 - A failed save (disk full) is logged; the values stay in memory and the next `end()` tries again.
 
 ## Like the board, and where not
