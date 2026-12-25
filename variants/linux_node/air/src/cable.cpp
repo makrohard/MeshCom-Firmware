@@ -9,7 +9,8 @@
 //
 // The cable repeats whole frames: a frame starts on the far side when it has ended on the near
 // side, so it arrives one time on air late. On "channel busy" it tries again every 200 ms, ten
-// times; it keeps eight frames per direction and drops what does not fit.
+// times; it keeps eight frames per direction and drops what does not fit. A frame does not wait for a
+// far side that is away: it is dropped (why=down), as a radio that is off sends nothing later.
 // Lines on stdout: "<ms> a UP", "<ms> a>b SENT len=<n>", "<ms> a>b DROPPED len=<n> why=<word>".
 #include <csignal>
 #include <cstdio>
@@ -81,6 +82,7 @@ void on_tx(void* ctx, uint32_t, extradio::TxOutcome outcome) {
 void serve(Side& s) {
     const uint32_t now = now_ms();
     s.transport.poll(now);
+    while (!s.up && !s.waiting.empty()) s.done("DROPPED", "down");  // nothing is in flight while not up
     if (s.transport.operational() != s.up && !s.in_flight) {
         s.up = !s.up;
         std::printf("%u %c %s\n", now, s.name, s.up ? "UP" : "DOWN");

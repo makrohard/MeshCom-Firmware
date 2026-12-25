@@ -1,5 +1,6 @@
 """Proofs of a cable's end in a mesh file (meshes/cable2.mesh): the simulated clock refuses it, and on
-the real clock frames cross the cable both ways between the real node and our bridge."""
+the real clock frames cross the cable both ways between the real node and our bridge, but none from a
+time when the cable or the bridge was not there."""
 import subprocess
 import unittest
 from pathlib import Path
@@ -44,6 +45,7 @@ class Cable(Bridges):
         (self.work / "air").mkdir()
         daemons, options = self.daemons("X")
         port = self.bridge("bridge", *options["X"])
+        bridge = self.started[-1]
         self.program("air", [Path(softnode.AIR) / "meshcom-air", "--mesh", MESH, "--dir", "air", "--clock", "real"])
         self.seen("air.out", "air ready", 10)
         b = self.start("B", "--net_off=1", "--radio=unix:air/B.radio")
@@ -79,8 +81,19 @@ class Cable(Bridges):
         self.say(b, "B", "--mheard")
         self.assertIn("rssi=-83dBm", self.seen("B.out", "[MH] call=XX0AAA-1 ", 10))
 
+        # The bridge ends and starts again on its port: a text of B from the time between is dropped. The
+        # control is the text after it: it crosses, and the cable sends in the order it heard.
+        self.end(bridge)
+        self.seen("cable.out", " b DOWN", 30)
+        during_the_outage = self.sent_by_b(b, "::nobody on the far side")
+        self.assertIn(" why=down", self.seen("cable.out", " a>b DROPPED", 10))
+        self.assertEqual(self.bridge("again", *options["X"], port=port), port)
+        self.seen("cable.out", " b UP", 60, count=2)
+        self.seen("daemons.out", f"tx X {self.sent_by_b(b, '::the far side is back')}", 20)
+
         # The control's end, by the bytes and not by a time: later frames crossed both ways, the two from
-        # before the cable never did.
+        # before the cable and the one from the outage never did.
+        self.assertNotIn(during_the_outage, (self.work / "daemons.out").read_text())
         self.assertNotIn(before_the_cable, (self.work / "daemons.out").read_text())
         log = (self.work / "air/air.log").read_text()
         self.assertNotIn(FRAME_OF_C, log)
