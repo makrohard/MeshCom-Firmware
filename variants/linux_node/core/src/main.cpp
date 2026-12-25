@@ -1,9 +1,12 @@
 // A MeshCom node as a Linux program: the node's settings, then Arduino's setup() once and loop() forever.
 #include "Arduino.h"
+#include "Preferences.h"
 #include "esp_system.h"
 
 // A part that must read its settings before setup() runs brings this function; without it nothing is called.
 extern "C" void port_radio_init(void) __attribute__((weak));
+// The net part's: 1 = the node is kept offline. A program without that part has no page to switch on.
+extern "C" int net_node_off(void) __attribute__((weak));
 
 // millis() has 32 bits as on the board and starts again at 0 after 49.7 days. The firmware keeps such
 // values in `unsigned long`, 64 bits here, and would see a jump that no board sees the same way. So the
@@ -20,6 +23,16 @@ int main(int argc, char **argv) {
     port_conf_known("dir seed clock epoch clock_read_us clock_start_ms hang_s loop_step_us serial# net_addr net_off "
                     "net_port_# radio radio_password_file");
     if (port_radio_init) port_radio_init();
+    // On a board the firmware's page needs a WiFi name, typed in once. A PC is on its network already,
+    // so an online node's settings without a WiFi name get a placeholder, and the page is switched on.
+    Preferences first;
+    first.begin("Credentials");
+    const String name = first.getString("node_lssid");   // no name is stored as nothing, "" or "none"
+    if (net_node_off && !net_node_off() && (name == "" || name == "none")) {
+        first.putString("node_lssid", "linux");
+        first.putInt("node_sset2", first.getInt("node_sset2") | 0x40);
+    }
+    first.end();
     port_sched_start("loopTask");
     port_task_create(restart_before_the_wrap, nullptr, "wrap", 1);
     // A pass of loop() costs the node this much time. On a board the loop runs flat out; here the step

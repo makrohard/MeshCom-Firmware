@@ -1,9 +1,11 @@
 """Proofs of the core on the built node: every node needs its own folder, a folder takes one node,
-console lines with a time reach the firmware, and the node restarts before its 32-bit clock is full."""
+MeshCom's page is up without a WiFi line typed, console lines with a time reach the firmware, and the
+node restarts before its 32-bit clock is full."""
 import subprocess
 import unittest
 
 import softnode
+from page import fetch
 
 READY = "[BOOT];ready"  # the firmware's line when setup() is through
 
@@ -32,6 +34,63 @@ class Folder(softnode.Case):
         third = self.start("third", "--net_off=1", folder="node")
         self.assertTrue(self.wait_line("third.out", READY, 30))
         self.assertIsNone(third.poll())
+
+
+class PageWithoutACommand(softnode.Case):
+    """MeshCom's web page is up after a start without a WiFi line typed, unless the user switched it off:
+    an online node stores a WiFi name and the web server's switch when its settings hold no WiFi name."""
+
+    def restart(self, node, count, *lines, by="--reboot"):
+        """Console lines, then a line that restarts the firmware; back when the `count`-th start is through."""
+        self.say(node, "node", *lines)
+        node.stdin.write(f"{by}\n".encode())
+        node.stdin.flush()
+        self.assertTrue(self.wait_line("node.out", READY, 40, count=count), f"start {count} did not come through")
+
+    def stored(self, key):
+        """A stored setting, read from the store part's file; the store's own checks own its form."""
+        lines = (self.work / "node/nvs/Credentials.txt").read_text().splitlines()
+        return next(line.split(" ", 2)[2] for line in lines if line.split(" ")[1:2] == [key])
+
+    def test_the_page_answers_after_every_start_and_stays_off_when_the_user_switched_it_off(self):
+        address, web = softnode.address(1), softnode.free_port()
+        node = self.start("node", f"--net_addr={address}", f"--net_port_80={web}")
+        self.assertTrue(self.wait_line("node.out", READY, 30))
+        status = lambda: fetch(address, web, "/")[0]
+        self.assertEqual(status(), 200, "control: a node without a call sign shows its page by MeshCom's own rule")
+        self.restart(node, 2, "--setcall XX0AA-1")
+        self.assertEqual(status(), 200, "with a call sign")
+        self.restart(node, 3)
+        self.assertEqual(status(), 200, "one start later")
+        self.restart(node, 4, "--setssid none")
+        self.assertEqual(status(), 200, "the WiFi name taken away")
+        # The firmware wipes its settings in setup() of the start after this line; that start has no call
+        # sign again. The start after it finds no WiFi name and stores the placeholder anew.
+        self.restart(node, 5, by="--cleanflash")
+        self.assertEqual(status(), 200, "the start that wiped the settings")
+        self.restart(node, 6, "--setcall XX0AA-1")
+        self.assertEqual(status(), 200, "with a call sign after the wipe")
+        self.restart(node, 7, "--webserver off")
+        self.assertEqual(status(), 0, "switched off by the user")
+        self.restart(node, 8)
+        self.assertEqual(status(), 0, "and it stays off")
+
+    def test_a_wifi_name_the_user_set_stays_and_the_switches_beside_the_pages_are_kept(self):
+        node = self.start("node", f"--net_addr={softnode.address(1)}", f"--net_port_80={softnode.free_port()}")
+        self.assertTrue(self.wait_line("node.out", READY, 30))
+        self.restart(node, 2, "--setssid other")
+        self.assertEqual(self.stored("node_lssid"), "other")
+        # `--gateway nopos` is a switch in the same stored number as the web server's.
+        self.restart(node, 3, "--webserver off", "--gateway nopos", "--setssid none")
+        self.assertEqual(self.stored("node_lssid"), "linux")
+        self.assertEqual(int(self.stored("node_sset2")), 0x40 | 0x100, "web server on, the other switch kept")
+
+    def test_a_node_kept_offline_gets_no_wifi_name(self):
+        # It has no page, and the firmware would wait at every start for a WiFi that cannot come.
+        node = self.start("node", "--net_off=1")
+        self.assertTrue(self.wait_line("node.out", READY, 30))
+        self.restart(node, 2, "--setcall XX0AA-1")
+        self.assertEqual(self.stored("node_lssid"), "none")
 
 
 class ConsoleFromAFile(softnode.Case):

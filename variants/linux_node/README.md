@@ -53,6 +53,13 @@ same input would not give the same run, and the node ends with exit 70 at the fi
 that restarts reads on where it stopped and reads a line it held at that moment again; from a pipe or a
 terminal that line is lost.
 
+On a board MeshCom's web page needs a WiFi name and the web server switched on, both typed in once. A PC
+is on its network already: an online node that finds no WiFi name in its settings when it starts (a new
+folder, `--setssid none`, or the second start after `--cleanflash`) stores the name `linux` and switches
+the web server on, so the page is there without a line typed. The name is a placeholder. `--webserver
+off` switches the page off, and it stays off as long as a WiFi name is stored. A node kept offline
+(`net_off`) stores nothing: it has no page.
+
 ## The parts
 | Folder | What it is |
 |---|---|
