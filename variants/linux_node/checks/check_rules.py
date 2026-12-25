@@ -14,6 +14,7 @@ import sys
 import tempfile
 import time
 import unittest
+import unittest.mock
 from pathlib import Path
 
 TOOLS = Path(__file__).resolve().parents[1] / "tools"
@@ -203,6 +204,32 @@ class TheirCheckout(unittest.TestCase):
                 start = f"cannot get MeshCom at {pin} from {source} into {folder}: git {verb}: "
                 self.assertTrue(failure.startswith(start) and len(failure) > len(start), failure)
                 self.assertNotIn("\n", failure)
+
+    def test_started_from_a_git_hook_the_check_leaves_the_users_repository_alone(self):
+        def state():
+            return [subprocess.run(["git", "-C", str(self.repo), *words], check=True, capture_output=True,
+                                   text=True).stdout for words in (("rev-parse", "HEAD"), ("status", "--porcelain"))]
+
+        # self.repo is MeshCom's; the user's repository is a clone of it with a commit of the user's own. In a
+        # commit hook git names the user's repository in its own variables, and they win over `git -C`.
+        self.write("theirs.txt")
+        pin = self.commit("pin")
+        with tempfile.TemporaryDirectory() as work:
+            users, clone = Path(work) / "users", Path(work) / "firmware"
+            subprocess.run(["git", "clone", "--quiet", str(self.repo), str(users)], check=True)
+            theirs, self.repo = self.repo, users
+            self.write("mine.txt")
+            self.commit("the user's own")
+            before = state()
+            hook = {"GIT_DIR": str(users / ".git"), "GIT_INDEX_FILE": str(users / ".git/index")}
+            with unittest.mock.patch.dict(os.environ, hook):
+                started_in_the_hook = load("check")
+                self.assertIsNone(started_in_the_hook.their_tree(clone, theirs, pin))
+            self.assertEqual(state(), before)
+            # Control: the check did its work, in its own clone.
+            self.assertEqual(subprocess.run(["git", "-C", str(clone), "rev-parse", "HEAD"], check=True,
+                                            capture_output=True, text=True).stdout.strip(), pin)
+            self.repo = theirs
 
     def test_the_check_itself_ends_with_that_line_and_starts_nothing(self):
         with tempfile.TemporaryDirectory() as work:

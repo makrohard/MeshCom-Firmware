@@ -28,6 +28,12 @@ import subprocess
 import sys
 from pathlib import Path
 
+# Started from a git hook, git's own variables (GIT_DIR, GIT_INDEX_FILE, ...) win over `git -C` and would
+# turn the git calls of the check and of the programs it starts to the user's repository: they go first.
+for _name in subprocess.run(["git", "rev-parse", "--local-env-vars"], check=True, capture_output=True,
+                            text=True).stdout.split():
+    os.environ.pop(_name, None)
+
 FOLDER = Path(__file__).resolve().parents[1]  # variants/linux_node
 REPO = FOLDER.parents[1]
 OURS = ("variants/linux_node/", "test/test_softnode_")
