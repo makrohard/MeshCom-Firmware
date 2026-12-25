@@ -67,6 +67,8 @@ void Air::node_up(int node, const extradio::RadioConfig& cfg, uint64_t now_us) {
 void Air::node_down(int node, uint64_t now_us) {
     if (!nodes_[node].up) return;
     nodes_[node].up = false;
+    for (Arrival& a : nodes_[node].arrivals)  // lost, also when the node is back before the frame ends
+        if (a.why == Why::None) a.why = Why::Down;
     line(now_us, "DOWN", layout_.nodes[node]);
 }
 
@@ -151,7 +153,6 @@ void Air::advance(uint64_t now_us) {
             if (rx.arrivals[i].serial != ev.serial) continue;
             Arrival a = rx.arrivals[i];
             rx.arrivals.erase(rx.arrivals.begin() + i);
-            if (a.why == Why::None && !rx.up) a.why = Why::Down;
             const Link& link = layout_.link(a.from, ev.node);
             const std::string who = layout_.nodes[ev.node] + " #" + std::to_string(a.serial) +
                                     " from=" + layout_.nodes[a.from];

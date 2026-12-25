@@ -301,6 +301,16 @@ void test_a_node_that_is_down_neither_receives_nor_sends() {
     TEST_ASSERT_TRUE(!w.send("B", kToa50 + 1));  // a node that is down cannot send
 }
 
+void test_a_node_that_restarts_during_a_frame_does_not_receive_it() {
+    World w("node A\nnode B\nlink A B\n");
+    TEST_ASSERT_TRUE(w.send("A", 0));
+    w.air.node_down(1, 1000);
+    w.air.node_up(1, meshcom(), 2000);  // back long before the frame ends
+    w.run();
+    TEST_ASSERT_TRUE(w.got.rx.empty());
+    TEST_ASSERT_TRUE(w.log.str().find("LOST B #1 from=A why=down") != std::string::npos);
+}
+
 std::string lossy_run(uint64_t seed, double loss, int* received) {
     World w("seed " + std::to_string(seed) + "\nnode A\nnode B\nnode C\nlink A B loss=" +
             std::to_string(loss) + "\nlink A C\n");
@@ -360,6 +370,7 @@ int main() {
     RUN_TEST(test_radios_up_to_a_quarter_of_the_bandwidth_apart_hear_each_other);
     RUN_TEST(test_no_frame_is_shorter_than_the_shortest_frame);
     RUN_TEST(test_a_node_that_is_down_neither_receives_nor_sends);
+    RUN_TEST(test_a_node_that_restarts_during_a_frame_does_not_receive_it);
     RUN_TEST(test_loss_follows_the_seed);
     RUN_TEST(test_events_of_the_same_microsecond_come_in_the_order_they_were_made);
     return UNITY_END();
