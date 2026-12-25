@@ -60,13 +60,13 @@ the web server on, so the page is there without a line typed. The name is a plac
 off` switches the page off, and it stays off as long as a WiFi name is stored. A node kept offline
 (`net_off`) stores nothing: it has no page.
 
-With the WiFi name the node has the network side MeshCom has on a board in a WiFi. The page listens on
-every address of the PC unless `--net_addr` is set. The node looks up MeshCom's server
-(`meshcom.oevsv.at`) and a time server (`pool.ntp.org`) by itself and asks for the time. MeshCom sends
-the first beacon of such a node about 30 s after the start, not at the start as on an offline node: it
-does so on a board whose WiFi is connected before its start is over. A folder that holds a WiFi name and
-is started offline (`--net_off=1`, or a simulated clock) is ready about 20 s later: MeshCom waits that
-long for its WiFi.
+With the WiFi name MeshCom treats the node as a board in a WiFi. It sends the first beacon of such a
+node about 30 s after the start, not at the start as on an offline node: it does so on a board whose
+WiFi is connected before its start is over. While the page is on, three more things hold. The page
+listens on every address of the PC unless `--net_addr` is set. The node looks up MeshCom's server
+(`meshcom.oevsv.at`) and a time server (`pool.ntp.org`) by itself and asks for the time. And a start
+offline (`--net_off=1`, or a simulated clock) takes about 20 s longer: MeshCom waits that long for its
+WiFi.
 
 ## The parts
 | Folder | What it is |
