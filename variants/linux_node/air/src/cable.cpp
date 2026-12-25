@@ -11,7 +11,8 @@
 // side, so it arrives one time on air late. On "channel busy" it tries again every 200 ms, ten
 // times; it keeps eight frames per direction and drops what does not fit. A frame does not wait for a
 // far side that is away: it is dropped (why=down), as a radio that is off sends nothing later.
-// Lines on stdout: "<ms> a UP", "<ms> a>b SENT len=<n>", "<ms> a>b DROPPED len=<n> why=<word>".
+// Lines on stdout: "<ms> a UP", "<ms> a>b SENT len=<n>", "<ms> a>b DROPPED len=<n> why=<word>", and
+// while a side is not up, each time the radio client names another reason: "<ms> a NOT UP why=<word>".
 #include <csignal>
 #include <cstdio>
 #include <ctime>
@@ -26,6 +27,9 @@ namespace {
 constexpr size_t kKeep = 8;         // frames waiting per direction
 constexpr int kTries = 10;          // on "channel busy"
 constexpr uint32_t kRetryMs = 200;
+// The radio client's reasons by its own names (extradio::TransportError, in its order).
+const char* const kWhy[] = {"none", "connect-failed", "timeout", "protocol", "remote-closed", "auth-no-password",
+                            "parser", "hmac-failed"};
 
 volatile std::sig_atomic_t g_stop = 0;
 void on_signal(int) { g_stop = 1; }
@@ -48,6 +52,7 @@ struct Side {
     int tries = 0;
     uint32_t next_try_ms = 0;
     bool up = false;
+    extradio::TransportError said = extradio::TERR_NONE;  // the reason of the last NOT UP line
 
     void done(const char* word, const char* why) {
         std::printf("%u %c>%c %s len=%zu%s%s\n", now_ms(), other->name, name, word, waiting.front().size(),
@@ -86,6 +91,11 @@ void serve(Side& s) {
     if (s.transport.operational() != s.up && !s.in_flight) {
         s.up = !s.up;
         std::printf("%u %c %s\n", now, s.name, s.up ? "UP" : "DOWN");
+        s.said = extradio::TERR_NONE;
+    }
+    if (!s.up && s.transport.lastError() != s.said && s.transport.lastError() < sizeof kWhy / sizeof *kWhy) {
+        s.said = s.transport.lastError();
+        std::printf("%u %c NOT UP why=%s\n", now, s.name, kWhy[s.said]);
     }
     if (s.up && !s.in_flight && !s.waiting.empty() && static_cast<int32_t>(now - s.next_try_ms) >= 0)
         s.in_flight = s.transport.requestTx(s.waiting.front().data(),
@@ -117,10 +127,10 @@ int main(int argc, char** argv) {
         s.name = static_cast<char>('a' + i);
         s.other = &side[1 - i];
         uint16_t port = 0;
-        xrio::split_address(address[i], s.host, port);
         s.transport.setRxSink(on_rx, &s);
         s.transport.setTxSink(on_tx, &s);
-        if (!s.transport.begin(s.host.c_str(), port, xrio::meshcom_setting(), xrio::io_for(&s.sock), auth,
+        if (!xrio::split_address(address[i], s.host, port) ||
+            !s.transport.begin(s.host.c_str(), port, xrio::meshcom_setting(), xrio::io_for(&s.sock), auth,
                                extradio::defaultTimeouts())) {
             std::fprintf(stderr, "cable: side %c: bad address '%s'\n", s.name, address[i].c_str());
             return 2;

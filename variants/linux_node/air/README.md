@@ -37,8 +37,9 @@ cable cannot follow the simulated clock: such a mesh runs under `--clock real`, 
 refuses it with one line (`checks/air_cable.py`). The same file carries a frame each way between the real node
 and our bridge on a simulated LoRaHAM daemon (`tools/check` with `--bridge` and `--lhpc`), and a frame from each
 side sent before the cable is there does not cross. A text the node sends while the bridge is away is dropped
-and does not go out when the bridge is back. The cable carries no signal values: a node in the mesh sees those
-of the mesh file's link to the cable's end. It was not run with a radio.
+and does not go out when the bridge is back. An address that cannot work ends the cable with one line; while
+a side is not up, the cable prints the radio client's reason (`NOT UP why=<word>`). The cable carries no signal
+values: a node in the mesh sees those of the mesh file's link to the cable's end. It was not run with a radio.
 
 The one clock (rules: top of `src/main.cpp`): at one time the frames that end come first, in the order they
 were made; then the requests of every node that waits for that time are read, in the order of the `node` lines;

@@ -1,6 +1,6 @@
 """Proofs of a cable's end in a mesh file (meshes/cable2.mesh): the simulated clock refuses it, and on
 the real clock frames cross the cable both ways between the real node and our bridge, but none from a
-time when the cable or the bridge was not there."""
+time when the cable or the bridge was not there. The cable refuses an address that cannot work."""
 import subprocess
 import unittest
 from pathlib import Path
@@ -31,6 +31,24 @@ class Cable(Bridges):
         self.assertEqual((done.returncode, done.stderr), (0, ""))
         self.assertIn("air ready clock=real nodes=2", done.stdout)
         self.assertTrue((self.work / "air.log").exists())
+
+    def test_an_address_that_cannot_work_is_refused_and_a_side_that_is_not_up_says_why(self):
+        cable = Path(softnode.AIR) / "meshcom-air-cable"
+        nobody = f"127.0.0.1:{softnode.free_port()}"
+        # A name, a port over 65535, a port with a letter, a path one byte longer than a socket's name takes.
+        for bad in ("localhost:7000", "127.0.0.1:70000", "127.0.0.1:7000x", "unix:" + "x" * 108):
+            for sides, side in ((("--a", bad, "--b", nobody), "a"), (("--a", nobody, "--b", bad), "b")):
+                done = subprocess.run([cable, *sides], capture_output=True, text=True, timeout=10, cwd=self.work,
+                                      check=False)
+                self.assertEqual((done.returncode, done.stdout, done.stderr),
+                                 (2, "", f"cable: side {side}: bad address '{bad}'\n"))
+        # Control: the longest path that fits and a port nobody listens on are taken. The cable runs on and
+        # says for each side why it is not up, in the radio client's words, and not again in every round.
+        running = self.program("cable", [cable, "--a", "unix:" + "x" * 107, "--b", nobody])
+        self.seen("cable.out", " a NOT UP why=connect-failed", 20)
+        self.seen("cable.out", " b NOT UP why=remote-closed", 20)
+        self.assertEqual(self.count("cable.out", " NOT UP "), 2)
+        self.assertIsNone(running.poll())
 
     def sent_by_b(self, node, line):
         """The bytes (hex) of the frame that node B puts on the air for the console line `line`."""
@@ -85,6 +103,7 @@ class Cable(Bridges):
         # control is the text after it: it crosses, and the cable sends in the order it heard.
         self.end(bridge)
         self.seen("cable.out", " b DOWN", 30)
+        self.seen("cable.out", " b NOT UP why=remote-closed", 10)
         during_the_outage = self.sent_by_b(b, "::nobody on the far side")
         self.assertIn(" why=down", self.seen("cable.out", " a>b DROPPED", 10))
         self.assertEqual(self.bridge("again", *options["X"], port=port), port)
@@ -97,6 +116,11 @@ class Cable(Bridges):
         self.assertNotIn(before_the_cable, (self.work / "daemons.out").read_text())
         log = (self.work / "air/air.log").read_text()
         self.assertNotIn(FRAME_OF_C, log)
+
+        # The bridge ends once more: the cable names the reason again, though it is the same as last time.
+        self.end(self.started[-1])
+        self.seen("cable.out", " b DOWN", 30, count=2)
+        self.seen("cable.out", " b NOT UP why=remote-closed", 10, count=2)
 
 
 if __name__ == "__main__":

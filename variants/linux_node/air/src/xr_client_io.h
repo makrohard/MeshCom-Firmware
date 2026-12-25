@@ -72,15 +72,24 @@ inline extradio::TcpIo io_for(Sock* sock) {
     return {sock, io_connect, io_is_connected, io_recv, io_send, io_close, io_network_ready};
 }
 
-// "unix:PATH" stays whole in `host` (io_connect knows it); "IPV4:PORT" is split.
-inline void split_address(const std::string& address, std::string& host, uint16_t& port) {
+// "unix:PATH" stays whole in `host` (io_connect knows it); "IPV4:PORT" is split. False for an address
+// that cannot work: a path that is empty or does not fit a socket's name, a host that is no IPv4
+// address, a port that is not a whole number 1..65535. The node's radio= has the same rule.
+inline bool split_address(const std::string& address, std::string& host, uint16_t& port) {
     host = address;
     port = 1;  // unused with a unix socket, but the transport refuses port 0
-    if (address.compare(0, 5, "unix:") != 0) {
-        const size_t colon = address.rfind(':');
-        host = address.substr(0, colon);
-        port = colon == std::string::npos ? 0 : static_cast<uint16_t>(std::atoi(address.c_str() + colon + 1));
-    }
+    if (address.compare(0, 5, "unix:") == 0)
+        return address.size() > 5 && address.size() - 5 < sizeof(sockaddr_un::sun_path);
+    const size_t colon = address.rfind(':');
+    if (colon == std::string::npos) return false;
+    host = address.substr(0, colon);
+    const char* digits = address.c_str() + colon + 1;
+    char* end = nullptr;
+    const long number = std::strtol(digits, &end, 10);
+    in_addr ip{};
+    port = static_cast<uint16_t>(number);
+    return ::inet_pton(AF_INET, host.c_str(), &ip) == 1 && end != digits && *end == '\0' && number >= 1 &&
+           number <= 65535;
 }
 
 // MeshCom's usual setting on 433.175 MHz.
