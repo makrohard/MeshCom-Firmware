@@ -194,6 +194,15 @@ class Net(softnode.Case):
                              "not an IPv4 address (as 127.0.0.1); not starting"])
             self.assertNotIn(READY, (self.work / f"{name}.out").read_text(errors="replace"), text)
 
+    def test_a_port_setting_that_is_no_port_ends_the_node_with_its_name(self):
+        # Such a number was dropped for the firmware's own port, without a word. The line comes where the
+        # firmware opens the port: for the page that is in its main loop.
+        for name, text in (("high", "80800"), ("zero", "0")):
+            node = self.start(name, f"--net_addr={softnode.address(1)}", f"--net_port_80={text}")
+            self.assertEqual(node.wait(timeout=30), 64, text)
+            self.assertEqual(net_lines(self, name), ["[NET ]...network on", f"[NET ]...net_port_80={text}: "
+                             "not a port (1 to 65535); the node ends"])
+
     @unittest.skipUnless(softnode.FULL, "full set only: waits of about a minute")
     def test_a_silent_name_server_holds_the_node_for_seconds_only(self):
         # A node with a call sign, a WiFi name and the web server on looks up MeshCom's server and the

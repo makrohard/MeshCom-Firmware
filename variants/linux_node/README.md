@@ -37,7 +37,7 @@ taken without a word before, now it ends the start.
 | `--loop_step_us=<n>` | core | Microseconds one pass of the firmware's `loop()` costs the node. Default 1000. |
 | `--serial<n>=<path>` | core | What `Serial1` or `Serial2` is connected to: a device, a FIFO or a file (`core/STUBS.md`). Default: nothing. |
 | `--net_addr=<ipv4>` | net | The node's own address. Default: every address of the PC (`net/include/net_node.h`). A text that is no IPv4 address (`localhost`) ends the start. |
-| `--net_port_<port>=<n>` | net | The node listens on port n where the firmware asks for `<port>`. |
+| `--net_port_<port>=<n>` | net | The node listens on port n where the firmware asks for `<port>`. A number outside 1 to 65535 ends the node when it opens that port. |
 | `--net_off=<0 or 1>` | net | 1 keeps the node offline. Default 0; 1 under a simulated clock. |
 | `--radio=<where>` | radio | The air or the bridge: `unix:<path>` or `tcp:<ipv4>:<port>` (`radio/SEAM.md`). Default: no radio. |
 | `--radio_password_file=<path>` | radio | The file with the bridge's password. Default: no password. |

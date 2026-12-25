@@ -26,7 +26,12 @@ uint16_t net_node_port(uint16_t port)
     char name[32];
     snprintf(name, sizeof(name), "net_port_%u", (unsigned)port);
     long v = port_conf_int(name, port);
-    return (v > 0 && v < 65536) ? (uint16_t)v : port;
+    if (v < 1 || v > 65535) {
+        // The firmware's own port would be taken in its place, without a word.
+        fprintf(stderr, "[NET ]...%s=%ld: not a port (1 to 65535); the node ends\n", name, v);
+        exit(64);
+    }
+    return (uint16_t)v;
 }
 
 int net_node_off(void)
