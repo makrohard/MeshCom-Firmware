@@ -1,6 +1,7 @@
 """Proofs of the core on the built node: every node needs its own folder, a folder takes one node,
 MeshCom's page is up without a WiFi line typed, console lines with a time reach the firmware, and the
 node restarts before its 32-bit clock is full."""
+import os
 import subprocess
 import unittest
 
@@ -20,6 +21,18 @@ class Folder(softnode.Case):
         misspelt = self.start("misspelt", "--net_off=1", "--sead=5")
         self.assertEqual(misspelt.wait(timeout=20), 64)
         self.assertIn("node: unknown option: sead (", (self.work / "misspelt.err").read_text())
+
+    @unittest.skipIf(os.geteuid() == 0, "root reads every file")
+    def test_a_settings_file_that_cannot_be_read_ends_the_start_with_its_name(self):
+        # It counted as "there is none": the node ran without its radio and address settings, silently.
+        # Control: every other node of this file starts without a node.conf.
+        (self.work / "node").mkdir()
+        (self.work / "node/node.conf").write_text("net_off=1\n")
+        (self.work / "node/node.conf").chmod(0)
+        node = self.start("node")
+        self.assertEqual(node.wait(timeout=30), 64)
+        self.assertIn(f"node: cannot read {self.work}/node/node.conf: Permission denied",
+                      (self.work / "node.err").read_text())
 
     def test_a_folder_takes_one_node(self):
         first = self.start("first", "--net_off=1", folder="node")

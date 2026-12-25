@@ -97,7 +97,7 @@ void port_init(int argc, char **argv) {
             if (!s.empty() && s[0] != '#') set_pair(s, false);
         }
         fclose(f);
-    }
+    } else if (errno != ENOENT) usage(("cannot read " + g_dir + "/node.conf: " + strerror(errno)).c_str());
 
     std::string clock = port_conf("clock", "real");
     bool sim = clock.rfind("sim", 0) == 0;
