@@ -78,8 +78,7 @@ class Interop(softnode.Case):
         self.seen("air/air.log", " UP E ", 120, count=2)
         until(self, lambda: BOARD in get(board, "/"), 60, "the emulator node does not show its new call")
 
-        # An emulator node is slow on a busy PC (its restart took 4 to 52 s in our runs), so the limits are
-        # wide; each is below the 300 s that tools/check gives a proof file.
+        # An emulator node is slow on a busy PC (its restart took 4 to 52 s in our runs), so the limits are wide.
         for sender, receiver, call, name, text in ((linux, board, BOARD, "E", "from linux to the board"),
                                                    (board, linux, LINUX, "L", "from the board to linux")):
             until(self, lambda: (page := messages(receiver)) and text not in page, 60,

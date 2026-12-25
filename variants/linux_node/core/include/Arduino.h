@@ -1,5 +1,5 @@
 // Arduino.h for a MeshCom node on Linux: the names the ESP32 Arduino core gives, on top of port.h.
-// String, Print, Stream, IPAddress and friends are the ESP32 Arduino core's own files (see CMakeLists.txt).
+// String, Print, Stream, IPAddress and friends are the ESP32 Arduino core's own files (see build.py, point 1).
 #pragma once
 #include <inttypes.h>
 #include <math.h>
