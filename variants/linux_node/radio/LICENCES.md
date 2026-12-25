@@ -3,4 +3,5 @@
   their glue calls (`<mbedtls/md.h>`); linked, not copied. Debian/Raspberry Pi OS package: libmbedtls-dev.
 - meshcom-loraham-bridge (ours, MIT): only run by the checks, not linked.
 - loraham-pi-control (ours, MIT): its stand-in of the LoRaHAM daemon is only run by the checks, not copied.
-- Planned for RadioLib.h: RadioLib by Jan Gromes, MIT (the version MeshCom's platformio.ini names).
+- RadioLib 7.6.0 by Jan Gromes, MIT: compiled in unchanged, because the firmware's files name its types; no chip
+  is driven.
