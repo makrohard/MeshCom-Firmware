@@ -11,7 +11,8 @@ real radio, or `meshcom-air`, a simulated air for many nodes on one PC.
 Not in it:
 - Display, Bluetooth, battery, sensors, buttons.
 - Firmware update from the node's own page. The program is updated like any PC program.
-- WiFi settings and the node's own access point. The PC owns the network; those fields have no effect.
+- WiFi settings and the node's own access point. The PC owns the network; the WiFi name a node stores is a
+  placeholder (part 3).
 - Radio physics beyond loss, delay, collisions and "the stronger frame wins". No fading, no noise.
 - Windows and macOS. Boards that are not ESP32.
 
@@ -37,21 +38,25 @@ One node is one process with one folder. The folder is made when it is missing:
 
 The node's console is this terminal; each command of this guide that starts a program keeps its terminal, so
 give each a terminal of its own. The node's page is then at `http://127.0.0.1:8080/`. A normal user cannot open
-port 80, so `--net_port_80=<port>` gives the page another port. Without `--net_addr` the node takes its ports
-on every address of the PC.
+port 80, so `--net_port_80=<port>` gives the page another port.
 
-A new node has the call sign `XX0XXX-00` and shows its page at once. Type the first settings on the console:
+The page is there without a line typed. On a board it needs a WiFi name and the web server switched on, both
+typed in once; a node with a network stores the WiFi name `linux` as a placeholder and switches the web
+server on by itself. A new node has the call sign `XX0XXX-00`. Type the first settings on the console:
 
     --setcall XX0AA-1
-    --setssid linux
-    --setpwd linux
-    --webserver on
     --webpwd my-page-password
 
-MeshCom keeps its rules of a board here: a node with a call sign serves its page only with a WiFi name and
-password set and the web server on. The two WiFi texts mean nothing on a PC, any text of three letters or
-more will do. The node restarts by itself 15 s after these settings. `--webpwd` is the password the page asks
-for. `--info` shows the settings.
+After `--setcall` the node restarts by itself; it was ready again, the page too, 16 s after the line.
+`--webpwd` is the password the page asks for. `--info` shows the settings.
+
+Without `--net_addr` the node takes its ports on every address of the PC, so the page can be opened from the
+home network. `--net_addr=127.0.0.1` keeps it on this PC. `--webserver off` switches the page off, at once and
+for the starts after it; `--webserver on` brings it back, also at once.
+
+A node with a network and a call sign sends its first beacon about 30 s after the start. When its page or its
+gateway is on, it looks up MeshCom's server and a time server by name at its start. A folder that holds the
+WiFi name and is started with `--net_off=1` was ready 20 s after the start, a new folder after 2 s.
 
 ## 4. One node with a real radio
 The node has no radio chip. It talks to `meshcom-loraham-bridge`, which talks to the radio. The bridge is a
@@ -169,7 +174,7 @@ Comes with the readings of the long run.
 | What | On Linux | What it costs |
 |---|---|---|
 | Radio | none in the node; frames go to the air or the bridge | the firmware's own channel check is not run |
-| WiFi, access point, static IP | accepted, change nothing | the WiFi fields have no effect; signal values read 0 |
+| WiFi, access point, static IP | accepted, set up no network; the stored WiFi name is a placeholder (part 3) | the WiFi fields connect nothing; signal values read 0 |
 | `<call>.local` | not announced | the node is reached by address or by the PC's name |
 | Firmware update | not there | the update commands refuse; the page still shows its update part, its button "Check now" is answered "failed" |
 | Display, sensors, pins, battery | answer "not there" | no display, no button, battery shows 0 |
