@@ -175,6 +175,43 @@ class TheirCheckout(unittest.TestCase):
             self.assertFalse((self.repo / "test/test_softnode_old").exists())
             self.assertTrue((self.repo / "platformio.ini").exists())
 
+    def commit(self, message):
+        self.git("add", ".")
+        self.git("-c", "user.name=t", "-c", "user.email=t@t", "commit", "--quiet", "-m", message)
+        return subprocess.run(["git", "-C", str(self.repo), "rev-parse", "HEAD"], check=True, capture_output=True,
+                              text=True).stdout.strip()
+
+    def test_an_older_clone_gets_a_pin_it_does_not_hold_and_a_failure_is_one_line(self):
+        with tempfile.TemporaryDirectory() as work:
+            clone, nowhere = Path(work) / "firmware", Path(work) / "nowhere"
+            self.write("first.txt")
+            first = self.commit("first")
+            # Control: a new folder is cloned, and a pin the clone holds already asks nobody.
+            self.assertIsNone(check.their_tree(clone, self.repo, first))
+            self.assertIsNone(check.their_tree(clone, nowhere, first))
+            # The pin moves to a commit made after the clone; the source is a path from where the check runs.
+            self.write("second.txt")
+            second = self.commit("second")
+            self.assertIsNone(check.their_tree(clone, os.path.relpath(self.repo), second))
+            self.assertEqual([(clone / name).exists() for name in ("first.txt", "second.txt")], [True, True])
+            # A pin nobody holds, a source that is not there, and the same for a new folder: one line that
+            # ends with git's own reason.
+            for folder, source, pin, verb in ((clone, self.repo.resolve(), "0" * 40, "fetch"),
+                                              (clone, nowhere, "1" * 40, "fetch"),
+                                              (Path(work) / "new", nowhere, first, "clone")):
+                failure = check.their_tree(folder, source, pin)
+                start = f"cannot get MeshCom at {pin} from {source} into {folder}: git {verb}: "
+                self.assertTrue(failure.startswith(start) and len(failure) > len(start), failure)
+                self.assertNotIn("\n", failure)
+
+    def test_the_check_itself_ends_with_that_line_and_starts_nothing(self):
+        with tempfile.TemporaryDirectory() as work:
+            done = subprocess.run([sys.executable, TOOLS / "check", "quick", "--work", work, "--firmware",
+                                   Path(work) / "nowhere"], capture_output=True, text=True, timeout=60, check=False)
+            self.assertEqual((done.returncode, done.stdout), (1, ""))
+            self.assertRegex(done.stderr, r"\Acheck: cannot get MeshCom at [0-9a-f]{40} from .*: git clone: .+\n\Z")
+            self.assertEqual(os.listdir(work), [])
+
 
 class ClockAndRandom(unittest.TestCase):
     def test_only_the_core_may_name_the_pcs_clock(self):

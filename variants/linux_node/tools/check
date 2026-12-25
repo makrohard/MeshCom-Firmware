@@ -15,8 +15,9 @@ against simulated LoRaHAM daemons from a loraham-pi-control CHECKOUT (`full` fai
 
 DIR (default ~/.cache/meshcom-softnode) gets DIR/firmware, a clone of MeshCom at the commit the file PIN
 names, taken from REPO (default: the address in PIN; a local clone saves the download), and one folder
-per proof. The check changes nothing in the clone but our own paths, and fails on any change it finds
-there. PlatformIO uses its usual folder; PLATFORMIO_CORE_DIR=<empty folder> proves a build from nothing.
+per proof. After a move of the pin an older DIR/firmware fetches the new commit from REPO. The check
+changes nothing in the clone but our own paths, and fails on any change it finds there. PlatformIO uses
+its usual folder; PLATFORMIO_CORE_DIR=<empty folder> proves a build from nothing.
 """
 import argparse
 import os
@@ -121,6 +122,25 @@ def option_faults(folder):
                      if f"`--{name}=".replace("#=", "<") not in readme]
 
 
+def their_tree(firmware, address, pin):
+    """MeshCom's tree at the pin in `firmware`: cloned from `address` when the folder is new, the pin fetched
+    when a clone from before a move of the pin does not hold it. None, or one line with git's reason."""
+    if Path(address).exists():
+        address = Path(address).resolve()  # a local path, to mean the same from inside the clone
+
+    def failed(verb, *words, where=("-C", str(firmware))):
+        done = subprocess.run(["git", *where, verb, *words], capture_output=True, text=True, check=False)
+        reason = (done.stderr.strip().splitlines() or ["git said nothing"])[0]
+        return done.returncode != 0 and (f"cannot get MeshCom at {pin} from {address} into {firmware}: "
+                                         f"git {verb}: {reason}")
+
+    if not firmware.exists() and (failure := failed("clone", "--quiet", str(address), str(firmware), where=())):
+        return failure
+    if failed("cat-file", "-e", f"{pin}^{{commit}}") and (failure := failed("fetch", "--quiet", str(address), pin)):
+        return failure
+    return failed("checkout", "--quiet", "--detach", pin) or None
+
+
 def changed_theirs(firmware):
     """Lines of `git status` in MeshCom's checkout that are not new paths of ours."""
     status = git(firmware, "status", "--porcelain", "--untracked-files=all").splitlines()
@@ -197,9 +217,8 @@ def main():
     work = args.work.resolve()
     work.mkdir(parents=True, exist_ok=True)
     firmware = work / "firmware"
-    if not firmware.exists():
-        subprocess.run(["git", "clone", "--quiet", args.firmware or address, firmware], check=True)
-    git(firmware, "checkout", "--quiet", "--detach", pin)
+    if failure := their_tree(firmware, args.firmware or address, pin):
+        sys.exit(f"check: {failure}")
     run = Run(work)
     files = our_files(REPO)
     print(f"ours {git(REPO, 'rev-parse', '--short', 'HEAD').strip()}"
