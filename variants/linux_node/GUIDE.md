@@ -168,7 +168,41 @@ the same time. Options of the start itself can also stand in
 `<folder>/node.conf`, one `<option>=<value>` per line.
 
 ## 10. Running for long
-Comes with the readings of the long run.
+Five nodes in a chain, with the simulated air of part 6, run on one PC for seven days: started 24 Dec 2026
+from the build of that day, without a real radio and without a network. Every full hour each node is read
+and one message goes from the first node to the fifth, over four hops. The numbers are the reading after
+24 hours; the run goes on to Thursday 31 Dec 2026.
+
+| After 24 hours | |
+|---|---|
+| Nodes that ended, restarts | 0, 0 |
+| Hourly messages over four hops | 24 of 24 received |
+| Time of such a message | 3.6 to 3.8 s as a rule, 4.5 s the slowest |
+| Slowest start page | 0.06 s |
+| Share of one core per node | 1.1 to 1.2 % |
+| Memory per node (VmRSS) | 6.5 to 6.7 MB in the first hour, 5.1 to 5.3 MB in the last |
+| Output per node and day | 138 kB |
+
+The lower memory number of the last hour is no saving: VmRSS also counts pages of the program and its
+libraries, and Linux drops them and loads them again as it needs them. The node's own memory, the swapped
+part included, was 0.43 MB in each node after the 24 hours. The slowest message came in an hour when other
+work loaded the PC heavily, the slowest page did not; the cause of neither was measured.
+
+**Logs.** The node's log is its console output; whoever starts the node decides where it goes. In this run
+it went to one file per node, and that file was all that grew on the disk: 138 kB a day, about 50 MB a
+year, with one message an hour. Nothing limits that file. Do not leave the output in a pipe that nobody
+reads: when the pipe is full the node waits, and the hang guard ends it.
+
+**The hang guard.** A node whose running task has not let go for 60 seconds in a row writes `node: task
+<name> has not let go for <n> s` and ends with exit code 70 (`--hang_s=<n>` sets the seconds, 0 switches the
+guard off). It is not started again by itself: a node that has to run for long is started by something that
+restarts it, such as systemd with `Restart=`; that was not run for this guide. In the 24 hours the guard
+ended no node.
+
+**After 49.7 days** the 32-bit millisecond clock of the firmware would start again at 0. One hour before
+that the node writes `node: restart before the 32-bit clock wrap` and restarts by itself; a board does not
+make this restart. The run does not reach it. It also does not show a Raspberry Pi, a real radio, a gateway
+node over days and a mesh with more traffic.
 
 ## 11. Differences to a board
 | What | On Linux | What it costs |
