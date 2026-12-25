@@ -37,6 +37,14 @@ int net_node_off(void)
         // Both lines are matched whole by checks/net.py and by the mesh runner (tools/run_mesh.py), which
         // fails a replay whose node says "on".
         fprintf(stderr, "[NET ]...network %s\n", off ? "off" : "on");
+        // A net_addr that is no address would count as "not set": the page would listen on every address
+        // of the PC, which is what its user did not want. The node ends as for the radio setting below.
+        struct in_addr a;
+        const char *addr = port_conf("net_addr", "");
+        if (addr[0] != '\0' && inet_pton(AF_INET, addr, &a) != 1) {
+            fprintf(stderr, "[NET ]...net_addr=%s: not an IPv4 address (as 127.0.0.1); not starting\n", addr);
+            exit(64);
+        }
         // A radio over TCP cannot be reached with the network off. Without this line the node would run
         // on with a radio that never connects; it ends as the radio part does for a setting it refuses.
         if (off && strncmp(port_conf("radio", ""), "tcp:", 4) == 0) {

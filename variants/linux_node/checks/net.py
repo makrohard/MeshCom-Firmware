@@ -184,6 +184,16 @@ class Net(softnode.Case):
         self.assertIsNone(on.poll(), "control: the node ended with the network on")
         self.assertEqual(net_lines(self, "on"), ["[NET ]...network on"])
 
+    def test_a_net_addr_that_is_no_address_ends_the_start_with_its_name(self):
+        # Such a text counted as "not set": the page listened on every address of the PC, without a word.
+        # Control: every other node of this file starts with an address.
+        for name, text in (("name", "localhost"), ("short", "127.0.0")):
+            node = self.start(name, f"--net_addr={text}", f"--net_port_80={softnode.free_port()}")
+            self.assertEqual(node.wait(timeout=30), 64, text)
+            self.assertEqual(net_lines(self, name), ["[NET ]...network on", f"[NET ]...net_addr={text}: "
+                             "not an IPv4 address (as 127.0.0.1); not starting"])
+            self.assertNotIn(READY, (self.work / f"{name}.out").read_text(errors="replace"), text)
+
     @unittest.skipUnless(softnode.FULL, "full set only: waits of about a minute")
     def test_a_silent_name_server_holds_the_node_for_seconds_only(self):
         # A node with a call sign, a WiFi name and the web server on looks up MeshCom's server and the
