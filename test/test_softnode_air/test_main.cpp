@@ -232,7 +232,8 @@ void test_another_lora_setting_hears_nothing() {
     w.air.node_up(1, other, 0);
     TEST_ASSERT_TRUE(w.send("A", 0));
     w.run();
-    TEST_ASSERT_TRUE(w.got.rx.empty());  // control with the same setting: test_delivery
+    // Control with the same setting: test_a_frame_arrives_after_its_time_on_air_and_the_links_delay.
+    TEST_ASSERT_TRUE(w.got.rx.empty());
 }
 
 // What B receives when it listens off_hz beside A's frequency (MeshCom's setting, 250 kHz wide).

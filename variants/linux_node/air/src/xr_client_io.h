@@ -1,6 +1,6 @@
 // xr_client_io.h — what MeshCom's own radio client (firmware/lib/external_radio_tcp, unchanged)
 // needs from a Linux program: the socket functions it asks for, an address "unix:PATH" or
-// "IPV4:PORT", and MeshCom's usual radio setting. For the stand-in node and the cable.
+// "IPV4:PORT", and MeshCom's usual radio setting. For the cable.
 #ifndef AIR_XR_CLIENT_IO_H
 #define AIR_XR_CLIENT_IO_H
 
@@ -58,9 +58,7 @@ inline int io_recv(void* c, uint8_t* buf, int cap) {
     if (n > 0) return static_cast<int>(n);
     return (n < 0 && (errno == EAGAIN || errno == EWOULDBLOCK)) ? 0 : -1;
 }
-inline bool g_wrote = false;  // sent to a radio socket; the stand-in clears it at each hand-over to the clock
 inline int io_send(void* c, const uint8_t* buf, int len) {
-    g_wrote = true;
     return ::send(static_cast<Sock*>(c)->fd, buf, len, MSG_NOSIGNAL) == len ? len : -1;
 }
 inline void io_close(void* c) {
