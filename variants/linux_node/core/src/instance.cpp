@@ -160,9 +160,11 @@ void port_mac(uint8_t mac[6]) {
     uint64_t x = g_seed ^ 0x6d61636164647265ULL, bits = splitmix64(x);
     memcpy(mac, &bits, 6);
     mac[0] = (uint8_t)((mac[0] & 0xfe) | 0x02);  // a locally administered, single-station address
-    if (FILE *f = fopen(path.c_str(), "wb")) {
-        fwrite(mac, 1, 6, f);
-        fclose(f);
+    FILE *f = fopen(path.c_str(), "wb");
+    // An address that is not kept makes the node another board to the mesh at its next start.
+    if (!f || fwrite(mac, 1, 6, f) != 6 || fflush(f) != 0 || fsync(fileno(f)) != 0 || fclose(f) != 0) {
+        fprintf(stderr, "node: cannot write %s: %s\n", path.c_str(), strerror(errno));
+        exit(73);
     }
 }
 

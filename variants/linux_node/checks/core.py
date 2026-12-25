@@ -34,6 +34,17 @@ class Folder(softnode.Case):
         self.assertIn(f"node: cannot read {self.work}/node/node.conf: Permission denied",
                       (self.work / "node.err").read_text())
 
+    def test_a_hardware_address_that_cannot_be_kept_ends_the_node(self):
+        # The write was not looked at: the node ran, and its next start had another address, which the
+        # mesh takes for another board. Control: in a folder it can write the node keeps six bytes.
+        (self.work / "node/mac").mkdir(parents=True)
+        node = self.start("node", "--net_off=1")
+        self.assertEqual(node.wait(timeout=30), 73)
+        self.assertIn(f"node: cannot write {self.work}/node/mac: Is a directory", (self.work / "node.err").read_text())
+        self.start("kept", "--net_off=1")
+        self.assertTrue(self.wait_line("kept.out", READY, 30))
+        self.assertEqual(len((self.work / "kept/mac").read_bytes()), 6)
+
     def test_a_folder_takes_one_node(self):
         first = self.start("first", "--net_off=1", folder="node")
         self.assertTrue(self.wait_line("first.out", READY, 30))
