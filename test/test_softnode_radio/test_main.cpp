@@ -70,6 +70,7 @@ static void test_the_password_file_follows_the_bridges_rule() {
     TEST_ASSERT_EQUAL(0, password_from("proof word", "proof word"));
     TEST_ASSERT_EQUAL(0, password_from("proof word\n", "proof word"));
     TEST_ASSERT_EQUAL(0, password_from("proof word\r\n", "proof word"));
+    TEST_ASSERT_EQUAL(0, password_from("proof word\r", "proof word\r"));   // a CR alone is part of the password
     TEST_ASSERT_EQUAL(0, password_from(" proof word \n\n", " proof word \n"));
     TEST_ASSERT_EQUAL(0, password_from(std::string(4096, 'x'), std::string(4096, 'x')));
     // Refused, never "no password": empty, only a line end, a zero byte in it, too large, no file.

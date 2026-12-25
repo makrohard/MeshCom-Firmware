@@ -56,8 +56,10 @@ void readPassword(const char* file) {
     std::fclose(f);
     if (bad) refuse("radio_password_file is unreadable or larger than 4096 bytes");
     // Same rule as the bridge: one trailing LF or CRLF is not part of the password.
-    if (n > 0 && g_password[n - 1] == '\n') n--;
-    if (n > 0 && g_password[n - 1] == '\r') n--;
+    if (n > 0 && g_password[n - 1] == '\n') {
+        n--;
+        if (n > 0 && g_password[n - 1] == '\r') n--;
+    }
     g_password[n] = '\0';
     // Their glue takes the password as a C string.
     if (n == 0 || std::strlen(g_password) != n) refuse("radio_password_file is empty or holds a zero byte");
