@@ -105,7 +105,10 @@ class Cable(Bridges):
         self.seen("cable.out", " b DOWN", 30)
         self.seen("cable.out", " b NOT UP why=remote-closed", 10)
         during_the_outage = self.sent_by_b(b, "::nobody on the far side")
-        self.assertIn(" why=down", self.seen("cable.out", " a>b DROPPED", 10))
+        # The text's own frame, by its length: B also passes on what it heard, and the cable drops that first.
+        # The bridge comes back only after the cable has heard the text to its end.
+        dropped = self.seen("cable.out", f" a>b DROPPED len={len(during_the_outage) // 2} ", 10)
+        self.assertIn(" why=down", dropped)
         self.assertEqual(self.bridge("again", *options["X"], port=port), port)
         self.seen("cable.out", " b UP", 60, count=2)
         self.seen("daemons.out", f"tx X {self.sent_by_b(b, '::the far side is back')}", 20)
