@@ -46,7 +46,7 @@ class Cable(Bridges):
         port = self.bridge("bridge", *options["X"])
         self.program("air", [Path(softnode.AIR) / "meshcom-air", "--mesh", MESH, "--dir", "air", "--clock", "real"])
         self.seen("air.out", "air ready", 10)
-        b = self.start("B", f"--net_addr={softnode.address(1)}", "--radio=unix:air/B.radio")
+        b = self.start("B", "--net_off=1", "--radio=unix:air/B.radio")
         self.seen("B.out", READY, 30)
         self.say(b, "B", "--setcall XX0BBB-2", "--setlat 10.0", "--setlon 20.0")
         self.seen("B.out", READY, 40, count=2)
