@@ -86,6 +86,22 @@ APRS-IS server it does reach. A node started without `--net_addr` while others
 run cannot open its ports; it says so and runs on without them. A second node on a folder that is in use ends
 at once (part 13). One node took 6 to 8 MB of memory; an idle one had 4 threads.
 
+Measured next to an emulator node (MeshCom's ESP32 build in QEMU, not part of this tree): 5 and 20 nodes of
+each kind on a simulated air with a real clock, no server in reach, on a PC with 32 threads of which the runs
+could use 8:
+
+| | Linux node | Emulator node |
+|---|---|---|
+| Start until the page answers (median) | 3.1 s, with 5 and with 20 nodes | 4.2 s with 5 nodes |
+| Memory per node, with a GPS feeder beside it | 11 MB | 93 to 95 MB |
+| Share of one core per idle node | 1.2 to 1.3 % | 36 % with 5 nodes, at least 37 % with 20 |
+| A page of the node | 0.006 to 0.007 s | 0.014 to 0.038 s with 5 nodes |
+| A direct message to the next node | 1.0 to 1.5 s | 1.1 to 1.6 s |
+
+Twenty Linux nodes together took 216 MB and 26 % of one core. Twenty emulator nodes needed more than the 8
+threads, so no start or page time is given for them. A message takes about the same on both kinds: it is time
+on air and the firmware's own waits.
+
 ## 6. A simulated mesh
 A mesh is one text file: the nodes, which of them hear each other and how well, what each node is told on its
 console, and what the run must show. `meshes/` has examples. One command, given in the checkout's folder,
