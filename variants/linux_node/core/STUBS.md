@@ -13,15 +13,17 @@ MeshCom that uses one more name fails the build with that name; the answer is on
   timers, counting semaphores and event groups are not there: this firmware version uses none.
 - `Serial`: the console on stdin and stdout. `Serial1`, `Serial2`: a device, FIFO or file named by
   `serial1=<path>` / `serial2=<path>`; a real line is set to raw bytes at the firmware's speed and is
-  written to as well, a FIFO or file is only read.
+  written to as well, a FIFO or file is only read. A path that cannot be opened is named on stderr
+  (`node: serial1=<path>: <reason>`) and the node goes on without it. A line that goes away while the
+  node runs (a USB receiver pulled) is not opened again by itself.
 - GPS: with the PC's clock, from a live feed on `serial1=<path>` (as `gpspipe -r > fifo` gives it).
 - `ESP.restart()`, `esp_restart()`: shutdown handlers run, then the program starts again with the same
   arguments and its clock at 0 (a `--clock_start_ms` is not handed on).
 - The hardware address: made once from the seed, kept in `<folder>/mac`.
 
 ## Different from the board
-- Tasks take turns only where they wait (delay, queue, semaphore, end of a `loop()` pass). Priorities and the
-  two cores are accepted and not used. Cost: a task that never waits stops the node; on the board the
+- Tasks take turns only where they wait (delay, queue, semaphore, end of a `loop()` pass). The two cores are
+  accepted and not used; a priority only decides which ready task is next. Cost: a task that never waits stops the node; on the board the
   watchdog would restart it, here the hang guard ends the node with exit 70 after 60 s (`--hang_s`, real
   clock only). MeshCom's own tasks all wait.
 - Critical sections and `vTaskSuspendAll` do nothing: with one task running at a time nothing can get in.
@@ -55,8 +57,9 @@ MeshCom that uses one more name fails the build with that name; the answer is on
   main file uses outside that switch. Cost: no phone app over Bluetooth; the page and the network ports stay.
 - Chip facts (`ESP.getChipModel` and friends): "Linux", revision 0, 4 MB flash, package 0.
 - `xTaskGetHandle(name)`: NULL. `uxTaskGetStackHighWaterMark`: always 8192 (Linux grows task stacks itself).
-- `setTxBufferSize`: 0, there is no driver buffer; console writes go out at once and are dropped, never
-  waited for, when a pipe is full.
+- `setTxBufferSize`: 0, there is no driver buffer; console writes go out at once. A console pipe that is
+  full because nobody reads it (`meshcom-node | less`) makes the node wait, and the hang guard ends it
+  with exit 70 after `--hang_s`. A closed pipe or a full serial line drops the output.
 
 ## Bends for a PC compiler (no cost to a user)
 - `char` is unsigned as on the ESP32 (`-funsigned-char`); `unix` is freed for MeshCom's variable of that name;
