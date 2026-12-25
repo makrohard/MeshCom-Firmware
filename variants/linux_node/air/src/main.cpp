@@ -11,8 +11,9 @@
 // per second it reaches, for whoever waits for the run: it goes on); "air done" = the run is
 // over, the sockets close after this line.
 // Exit code: 0 = ran to --until (or, without --until, to a signal), 2 = bad call or mesh file,
-// 3 = a node did not answer the clock, 4 = stopped by a signal before --until,
-// 5 = --clock sim: something reached a node before the free time the air had promised it.
+// or a log that could not be written, 3 = a node did not answer the clock, 4 = stopped by a
+// signal before --until, 5 = --clock sim: something reached a node before the free time the
+// air had promised it.
 //
 // --clock real: the PC's clock runs the air. For a user's node, a bridge, an emulator.
 // --clock sim:  the air keeps one virtual time and every node's clock follows it, so the
@@ -436,5 +437,9 @@ int main(int argc, char** argv) {
     std::printf("air done\n");  // before any socket closes: a node that ends after this line ended with the air
     std::fflush(stdout);
     log.flush();
+    if (!log) {  // a full disk: air.log is cut off, so the run must not pass for a good one
+        std::fprintf(stderr, "air: cannot write the log\n");
+        if (rc == 0) rc = 2;
+    }
     return rc;
 }

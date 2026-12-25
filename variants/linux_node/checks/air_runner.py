@@ -78,6 +78,15 @@ class Runner(Mesh):
                 self.assertEqual(done.returncode, 2, done.stderr)
                 self.assertIn(f"cannot make the socket {folder}/A.radio: {why}", done.stderr)
 
+    def test_an_air_that_cannot_write_its_log_fails_the_run(self):
+        air = self.work / "air-wrapper"  # the air with its log on a device that takes no byte
+        air.write_text(f"#!/bin/sh\nexec '{softnode.AIR}/meshcom-air' \"$@\" --log /dev/full\n", encoding="utf-8")
+        air.chmod(0o755)
+        code, said = self.run_mesh(REAL2, "-D", f"air={air}")
+        self.assertEqual(code, 1, said)
+        self.assertIn("the air ended with exit code 2", said)
+        self.assertIn("cannot write the log", (self.work / "mesh/run/air.err").read_text(encoding="utf-8"))
+
     def test_a_wrong_line_fails_the_run_and_names_file_and_line(self):
         wrong = (  # the good line, what stands there instead (its last line is the wrong one), who refuses it, how
             ("expect 2 air.log UP A", "expekt 2 air.log UP A", "air", "unknown word 'expekt'"),
