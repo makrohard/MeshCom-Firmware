@@ -113,6 +113,20 @@ class Gps(softnode.Case):
         # back, and the firmware's line of what it read as the answer would show it.
         self.assertNotIn("$PCAS06", self.seen("fifo.out", "[GPS ]<<<", 10))
 
+    def test_a_port_that_cannot_be_opened_is_named(self):
+        # Nobody looked at the result of the open: the console had only the firmware's line on an unknown
+        # GPS module, which reads like a wrong receiver. The node goes on without the port.
+        gone = self.start("gone", "--net_off=1", f"--serial1={self.work / 'nothing'}")
+        self.seen("gone.out", page.READY, 30)
+        self.say(gone, "gone", "--gps on")
+        self.seen("gone.err", f"node: serial1={self.work / 'nothing'}: No such file or directory", 20)
+        self.say(gone, "gone", "--info")
+        self.assertIsNone(gone.poll(), "the node ended")
+        # Control: a port that is there gives no such line.
+        there = self.gps_node("there", "fifo")[0]
+        self.say(there, "there", "--info")
+        self.assertNotIn("node: serial1=", (self.work / "there.err").read_text())
+
     def test_sentences_with_a_wrong_checksum_give_no_fix(self):
         node, feed = self.gps_node("node", "pty")
         self.feed(feed, wrong=1, seconds=10).join()

@@ -44,6 +44,7 @@ void HardwareSerial::begin(unsigned long baud, uint32_t, int8_t, int8_t, bool, u
     _in = open(path, (line ? O_RDWR : O_RDONLY) | O_NONBLOCK | O_NOCTTY);
     if (line) _out = _in;
     if (_in >= 0) raw_line(_in, baud);
+    else fprintf(stderr, "node: serial%d=%s: %s\n", _nr, path, strerror(errno));  // the node goes on without it
 }
 
 void HardwareSerial::end(bool) {

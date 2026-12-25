@@ -17,8 +17,9 @@ LEFT_OUT = ("checks", "meshes")
 # row: (ceiling or None, the paths it holds, relative to variants/linux_node)
 ROWS = {
     # 1855 and the node layer's 3600 since the page settings an online node stores at its start (13
-    # lines) did not fit 1850 and 3500. Both are limits, not targets.
-    "core": (1855, ("core/", "configuration.h")),
+    # lines) did not fit 1850 and 3500; 1856 since a serial port that cannot be opened is named (1 line).
+    # All are limits, not targets.
+    "core": (1856, ("core/", "configuration.h")),
     "net": (800, ("net/",)),
     "store": (550, ("store/",)),
     "radio": (205, ("radio/",)),
