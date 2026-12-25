@@ -189,9 +189,9 @@ part included, was 0.43 MB in each node after the 24 hours. The slowest message 
 work loaded the PC heavily, the slowest page did not; the cause of neither was measured.
 
 **Logs.** The node's log is its console output; whoever starts the node decides where it goes. In this run
-it went to one file per node, and that file was all that grew on the disk: 138 kB a day, about 50 MB a
-year, with one message an hour. Nothing limits that file. Do not leave the output in a pipe that nobody
-reads: when the pipe is full the node waits, and the hang guard ends it.
+it went to one file per node, and that file was all that grew in the node's folder: 138 kB a day, about 50
+MB a year, with one message an hour. Nothing limits that file. Do not leave the output in a pipe that
+nobody reads: when the pipe is full the node waits, and the hang guard ends it.
 
 **The hang guard.** A node whose running task has not let go for 60 seconds in a row writes `node: task
 <name> has not let go for <n> s` and ends with exit code 70 (`--hang_s=<n>` sets the seconds, 0 switches the
