@@ -29,12 +29,12 @@ static void raw_line(int fd, unsigned long baud) {
 }
 
 void HardwareSerial::begin(unsigned long baud, uint32_t, int8_t, int8_t, bool, unsigned long, uint8_t) {
-    if (_in >= 0 || _out >= 0) return;
     if (_nr == 0) {  // the console keeps the settings of the terminal it was started in
         _in = STDIN_FILENO;
         _out = STDOUT_FILENO;
         return;
     }
+    if (_in >= 0) return;
     const char *path = port_conf(("serial" + std::to_string(_nr)).c_str(), "");
     if (!*path) return;
     // Only a line (a character device) has another side that takes what is written. A fifo or a file is a

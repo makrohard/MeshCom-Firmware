@@ -106,8 +106,9 @@ static std::string typed() {  // what the console gives now
 // times, then the microseconds the scene took: its sleeps and the 1 us of the reading that asks, so a
 // console that waits for a line's time has cost no simulated time. Without --at: "<ms>=<line>;" once,
 // the first whole line and the node time of its first byte; with --tell=<fd> it first looks once, must
-// find nothing, and writes one byte to <fd>.
+// find nothing, and writes one byte to <fd>. With --early=1 it prints (nothing) before Serial.begin().
 static int console_scene() {
+    if (port_conf_int("early", 0)) Serial.print("");
     Serial.begin(115200);
     std::ofstream got(std::filesystem::path(port_dir()) / "got");
     std::string at = port_conf("at", "");
@@ -523,6 +524,11 @@ static void test_with_an_air_the_time_of_a_console_line_counts_in_the_airs_clock
     TEST_ASSERT_EQUAL_STRING("0=;4=;5=x\n;5001", file_of("con4", "got").c_str());
 }
 
+static void test_a_console_that_printed_before_its_begin_still_reads() {
+    TEST_ASSERT_EQUAL(0, node("con3e", {"--scene=console", "--clock=sim", "--at=0", "--early=1"}, pipe_with("plain\n")));
+    TEST_ASSERT_EQUAL_STRING("0=plain\n;1", file_of("con3e", "got").c_str());
+}
+
 // The last line has its "@<ms> " in the middle: only a line's start counts.
 static void test_an_at_sign_without_digits_and_a_blank_or_inside_a_line_is_no_time() {
     TEST_ASSERT_EQUAL(0, node("con5", {"--scene=console", "--clock=sim", "--at=0"},
@@ -760,6 +766,7 @@ int main(int argc, char **args) {
     RUN_TEST(test_the_real_clock_takes_a_timed_line_from_a_pipe);
     RUN_TEST(test_a_line_without_a_time_is_read_from_a_pipe_under_a_simulated_clock);
     RUN_TEST(test_with_an_air_the_time_of_a_console_line_counts_in_the_airs_clock);
+    RUN_TEST(test_a_console_that_printed_before_its_begin_still_reads);
     RUN_TEST(test_an_at_sign_without_digits_and_a_blank_or_inside_a_line_is_no_time);
     RUN_TEST(test_a_timed_line_that_comes_in_pieces_is_collected);
     RUN_TEST(test_the_simulated_clock_and_its_wall_time_start_at_clock_start_ms);
