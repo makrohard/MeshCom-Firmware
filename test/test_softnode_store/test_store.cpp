@@ -459,7 +459,7 @@ static bool killRound(const std::string &dir, int round, int sig, bool safeWrite
     bool reported = pid > 0 && poll(&first, 1, 60000) == 1 && (first.revents & POLLIN);
     if (reported) usleep((useconds_t)(round * 7919 % 30000));
     stop(pid, sig);
-    bool ended = finish(pid) >= 0;
+    bool ended = finish(pid) == 128 + sig;   // by the signal: a writer that ended by itself proves nothing
     if (exists(file + ".tmp")) metTmp++;
     uint32_t gen;
     while (read(fds[0], &gen, sizeof gen) == (ssize_t)sizeof gen) last = gen;
@@ -467,7 +467,7 @@ static bool killRound(const std::string &dir, int round, int sig, bool safeWrite
     return reported && ended && run(dir, [&] { return findsOneGenFrom(last); }) == 0 && !exists(file + ".tmp");
 }
 
-// `rounds` kill rounds on a folder below `root`; returns how many rounds met a half-written temporary file.
+// `rounds` kill rounds on a folder below `root`; returns how many rounds met a save under way (its temporary file).
 static int killRounds(const std::string &root, const char *name, int rounds, int sig) {
     std::string dir = nodeDir(root, name);
     uint32_t last = 0;
@@ -478,7 +478,7 @@ static int killRounds(const std::string &root, const char *name, int rounds, int
         snprintf(line, sizeof line, "round %d with signal %d, last finished save %u", round, sig, (unsigned)last);
         TEST_ASSERT_TRUE_MESSAGE(killRound(dir, round, sig, true, last, metTmp), line);
     }
-    snprintf(line, sizeof line, "%s: %d rounds with signal %d, %u generations written, %d rounds met a half-written file",
+    snprintf(line, sizeof line, "%s: %d rounds with signal %d, %u generations written, %d rounds met a save under way",
              dir.c_str(), rounds, sig, (unsigned)last - 1, metTmp);
     TEST_MESSAGE(line);
     TEST_ASSERT_TRUE_MESSAGE(last - 1 >= 20, "the writer got no time to save");
