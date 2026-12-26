@@ -142,13 +142,12 @@ class Radio(Bridges):
         self.assertEqual(self.count("new.out", "ext-TX RF-sent"), 0)
         new.kill()
         node = self.named("A", 2, self.bridge("bridgeA"), "bridgeA", "XX0AAA-1")  # linked twice: once per start
-        answers = self.count("A.out", "ext-TX RF-sent")  # the node's own first frames were answered too
-        self.say(node, "A", "--sendpos")
-        self.seen("A.out", "XX0AAA-1>*!1000.00N/02000.00E", 10)
-        self.seen("A.out", "ext-TX RF-sent", 15, count=answers + 1)
-        self.say(node, "A", "::hello from linux")
-        self.seen("A.out", "XX0AAA-1>*:hello from linux", 10)
-        self.seen("A.out", "ext-TX RF-sent", 15, count=answers + 2)
+        for line, shown in (("--sendpos", "!1000.00N/02000.00E"), ("::hello from linux", ":hello from linux")):
+            self.say(node, "A", line)
+            # The answer to this very frame, by its id and number: the node's own first frames get answers too.
+            frame = re.search(r" x([0-9A-F]{8}) ", self.seen("A.out", f"XX0AAA-1>*{shown}", 10)).group(1)
+            given = re.search(r"(retid:\d+) .*(token:\d+)", self.seen("A.out", f" msg-id:{frame} token:", 10))
+            self.seen("A.out", "ext-TX RF-sent {} {} ".format(*given.groups()), 15)
         # Control: the same node at a bridge that allows one dBm less than its power still makes its
         # frame, and no answer comes for it: nothing went to a radio.
         power = int(re.search(r"power (\d+) dBm", self.seen("bridgeA.out", LINKED, 1)).group(1))
@@ -259,6 +258,11 @@ class Radio(Bridges):
         def wire(setting):
             daemons.stdin.write(f"wire {setting}\n".encode())
             daemons.stdin.flush()
+            self.seen("daemons.out", f"wire {setting}", 10)
+
+        def message_id(line):
+            """The id of a frame the daemon printed, as the firmware prints it."""
+            return "x" + bytes.fromhex(line.split()[2][2:10])[::-1].hex().upper()
 
         def heard(count):
             """B's heard list entry of A, the `count`-th time it is asked for."""
@@ -270,13 +274,14 @@ class Radio(Bridges):
         before = self.count("daemons.out", "tx A 21")  # 0x21 = "!", a position report
         self.say(a, "A", "--sendpos")
         lost = self.seen("daemons.out", "tx A 21", 15, count=before + 1)
-        lost_id = bytes.fromhex(lost.split()[2][2:10])[::-1].hex().upper()  # as the firmware prints a message id
         wire("-77 4")
         self.say(a, "A", "::hello from A")
         self.seen("B.out", "XX0AAA-1>*:hello from A", 20)
         self.seen("B.out", "rssi=-77 snr=4 hex=3A", 5)
         self.assertIn("rssi=-77dBm", heard(1))
-        self.assertNotIn(f"x{lost_id}", (self.work / "B.out").read_text(errors="replace"))
+        shown = (self.work / "B.out").read_text(errors="replace")
+        self.assertIn(message_id(self.seen("daemons.out", b"hello from A".hex(), 5)), shown)  # control: the text's
+        self.assertNotIn(message_id(lost), shown)
         # Control: the figures are the daemon's, not constants: the next frame comes with other ones.
         wire("-101 -3")
         self.say(a, "A", "::again from A")

@@ -9,7 +9,8 @@ like one radio channel: what one bridge sends, every other daemon hands to its b
 It prints   sockets <name> <data socket> <conf socket>   once per name, then `ready`
             tx <name> <hex>                              each frame a bridge gave its daemon to send
 and reads   rx <name> <hex> <rssi dBm> <snr dB>          that daemon hands this frame to its bridge
-            wire off | wire <rssi dBm> <snr dB>          how sent frames reach the others (start: -90 5)
+            wire off | wire <rssi dBm> <snr dB>          how sent frames reach the others (start: -90 5);
+                                                         it prints the line again when it counts
 It ends at the end of its input or at SIGTERM, and takes its sockets along.
 """
 import asyncio
@@ -55,6 +56,7 @@ async def main(checkout, names):
             await hand(words[1], bytes.fromhex(words[2]), float(words[3]), float(words[4]))
         elif words[:1] == ["wire"]:
             wire[:] = [] if words[1] == "off" else [float(words[1]), float(words[2])]
+            print(*words, flush=True)
     for daemon in daemons.values():
         await daemon.close()
 
