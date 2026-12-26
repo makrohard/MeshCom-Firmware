@@ -393,6 +393,7 @@ std::string got_at_c(const char* loss_b) {
 void test_the_loss_of_one_link_does_not_shift_anothers() {
     TEST_ASSERT_TRUE(got_at_c("0") == got_at_c("0.5"));
     TEST_ASSERT_TRUE(got_at_c("0").find('0') != std::string::npos);  // control: C does lose frames
+    TEST_ASSERT_TRUE(got_at_c("0").find('1') != std::string::npos);  // ... and gets others
 }
 
 // What happens in the same microsecond happens in the order it was made, on every run.
