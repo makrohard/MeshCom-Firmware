@@ -411,7 +411,8 @@ static void test_a_line_without_a_time_is_read_from_a_pipe_under_a_simulated_clo
 
 // The check is the air of one node: its first line is "GO <first>" (the air time of the node's start, and the
 // free time when it gives one), and every WAIT is granted as asked or, when `answer` is given, answered with
-// that air time. Returns the node's exit code; `asked` gets its WAITs.
+// that air time. Returns the node's exit code; `asked` gets its WAITs. A node that still asks after 60 real
+// seconds fails the check: one that asks for ever keeps the limit below from running out.
 static int node_with_air(const char *folder, std::vector<std::string> args, int in, const char *first,
                          std::string *asked = nullptr, unsigned long long answer = 0) {
     std::string path = (g_dir / (std::string(folder) + ".air")).string();
@@ -432,11 +433,15 @@ static int node_with_air(const char *folder, std::vector<std::string> args, int 
     FILE *from_node = fdopen(air, "r");
     dprintf(air, "GO %s\n", first);
     char line[64];
-    for (unsigned long long until; fgets(line, sizeof line, from_node) && sscanf(line, "WAIT %llu", &until) == 1;) {
+    const auto end = std::chrono::steady_clock::now() + std::chrono::seconds(60);
+    bool in_time = true;
+    for (unsigned long long until; (in_time = std::chrono::steady_clock::now() < end) &&
+                                   fgets(line, sizeof line, from_node) && sscanf(line, "WAIT %llu", &until) == 1;) {
         if (asked) *asked += std::to_string(until) + " ";
         dprintf(air, "GO %llu\n", answer ? answer : until);
     }
     fclose(from_node);
+    TEST_ASSERT_TRUE_MESSAGE(in_time, "the node still asked the air after 60 real seconds");
     return unit_child::finish(child);
 }
 
@@ -483,7 +488,10 @@ static void test_the_simulated_clock_and_its_wall_time_start_at_clock_start_ms()
 
 static void test_the_real_clock_starts_at_clock_start_ms() {
     TEST_ASSERT_EQUAL(0, node("clk2", {"--scene=clock", "--clock_start_ms=5000"}));
-    TEST_ASSERT_GREATER_OR_EQUAL_UINT64(5000000, strtoull(file_of("clk2", "got").c_str(), nullptr, 10));
+    uint64_t started_us = strtoull(file_of("clk2", "got").c_str(), nullptr, 10);
+    TEST_ASSERT_GREATER_OR_EQUAL_UINT64(5000000, started_us);
+    // The node writes this right after its start: a start value counted in another unit is far above.
+    TEST_ASSERT_LESS_THAN_UINT64(5000000 + 60000000, started_us);
 }
 
 // The node starts at air time 1000 us with its own clock at 5 s: its sleep of 2000 us ends at air time 3000 us.

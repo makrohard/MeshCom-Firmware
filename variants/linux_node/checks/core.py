@@ -193,10 +193,11 @@ class RestartBeforeTheWrap(softnode.Case):
 
     def test_a_node_an_hour_earlier_does_not_restart(self):
         start = self.RESTART_MS - 3600 * 1000 - 10000
-        self.start("node", "--net_off=1", f"--clock_start_ms={start}")
+        node = self.start("node", "--net_off=1", f"--clock_start_ms={start}")
         self.assertGreaterEqual(self.ready_ms("node", 1), start)
         self.assertIsNone(self.wait_line("node.err", self.RESTARTS, 15))
         self.assertIsNone(self.wait_line("node.out", READY, 0, count=2))
+        self.assertIsNone(node.poll(), "a node that ended does not restart either")
 
 
 if __name__ == "__main__":
