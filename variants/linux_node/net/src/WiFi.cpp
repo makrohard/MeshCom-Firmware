@@ -75,12 +75,13 @@ bool WiFiClass::disconnect(bool wifioff, bool)
     return true;
 }
 
-// The PC's first IPv4 address that is up and not loopback, with its mask; false = none.
+// The PC's first IPv4 address that is up and not loopback, with its mask; false = none. A node with the network
+// off does not ask the PC, here and for the gateway and the name server: a replay prints the same on every PC.
 static bool hostAddress(uint32_t want, uint32_t &addr, uint32_t &mask)
 {
     struct ifaddrs *list = NULL;
     bool found = false;
-    if (getifaddrs(&list) != 0)
+    if (net_node_off() || getifaddrs(&list) != 0)
         return false;
     for (struct ifaddrs *i = list; i != NULL && !found; i = i->ifa_next) {
         if (i->ifa_addr == NULL || i->ifa_addr->sa_family != AF_INET || !(i->ifa_flags & IFF_UP))
@@ -120,7 +121,7 @@ IPAddress WiFiClass::gatewayIP()
     char line[256], iface[32];
     unsigned long dest, gw;
     uint32_t found = 0;
-    FILE *f = fopen("/proc/net/route", "r");
+    FILE *f = net_node_off() ? NULL : fopen("/proc/net/route", "r");
     if (f == NULL)
         return IPAddress(0, 0, 0, 0);
     while (found == 0 && fgets(line, sizeof(line), f) != NULL)
@@ -135,7 +136,7 @@ IPAddress WiFiClass::dnsIP(uint8_t dns_no)
     char line[256], addr[64];
     struct in_addr a;
     uint32_t found = 0;
-    FILE *f = fopen("/etc/resolv.conf", "r");
+    FILE *f = net_node_off() ? NULL : fopen("/etc/resolv.conf", "r");
     if (f == NULL)
         return IPAddress(0, 0, 0, 0);
     while (found == 0 && fgets(line, sizeof(line), f) != NULL)

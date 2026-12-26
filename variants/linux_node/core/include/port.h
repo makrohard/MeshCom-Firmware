@@ -7,7 +7,7 @@
  * Rules for every part (net, store, radio):
  *   - time only through port_now_us() / millis() / delay(), never the system clock;
  *   - randomness only through port_random_u32(), never rand() or /dev/urandom;
- *   - files only below port_dir(), ports and paths only from port_conf();
+ *   - files only below port_dir() (net: also the PC's routes and name servers); ports and paths only from port_conf();
  *   - code runs only inside the node's tasks: exactly one task runs at a time and it is switched only
  *     where it waits (delay, queue, semaphore, yield). No own threads that call into the firmware.
  *     While a task sits in a system call (a name lookup, a socket) the whole node waits.
