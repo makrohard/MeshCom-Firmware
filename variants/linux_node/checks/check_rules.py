@@ -4,6 +4,7 @@ fail on a deliberately broken setup.
   python3 variants/linux_node/checks/check_rules.py
 """
 import contextlib
+import fcntl
 import importlib.machinery
 import importlib.util
 import io
@@ -288,7 +289,33 @@ class TheirCheckout(unittest.TestCase):
                                    Path(work) / "nowhere"], capture_output=True, text=True, timeout=60, check=False)
             self.assertEqual((done.returncode, done.stdout), (1, ""))
             self.assertRegex(done.stderr, r"\Acheck: cannot get MeshCom at [0-9a-f]{40} from .*: git clone: .+\n\Z")
-            self.assertEqual(os.listdir(work), [])
+            self.assertEqual(os.listdir(work), ["softnode-check.lock"])
+
+    def test_a_folder_that_is_not_the_checks_own_or_has_a_check_running_is_refused_unchanged(self):
+        def started(work):
+            done = subprocess.run([sys.executable, TOOLS / "check", "quick", "--work", work, "--firmware",
+                                   Path(work) / "nowhere"], capture_output=True, text=True, timeout=60, check=False)
+            self.assertEqual((done.returncode, done.stdout), (1, ""))
+            return done.stderr
+
+        with tempfile.TemporaryDirectory() as work:
+            work = Path(work).resolve()
+            (work / "unit").mkdir()  # the name of a folder the check makes new on every run
+            (work / "unit/mine.txt").write_text("x\n")
+            self.assertEqual(started(work), f"check: {work} is not a work folder of this check (it holds files, "
+                             "but no softnode-check.lock): give --work an empty folder or a new name\n")
+            self.assertEqual(sorted(str(path.relative_to(work)) for path in work.rglob("*")),
+                             ["unit", "unit/mine.txt"])
+        with tempfile.TemporaryDirectory() as work:
+            work = Path(work).resolve()
+            with open(work / "softnode-check.lock", "w") as held:  # as a running check holds it
+                fcntl.flock(held, fcntl.LOCK_EX)
+                self.assertEqual(started(work), f"check: another check runs in {work}: wait for it, or give --work "
+                                 "another folder\n")
+            self.assertEqual(os.listdir(work), ["softnode-check.lock"])
+            # Control: free again, the same folder is taken, and one that an earlier check left as well.
+            (work / "unit").mkdir()
+            self.assertRegex(started(work), r"\Acheck: cannot get MeshCom at ")
 
 
 class ClockAndRandom(unittest.TestCase):

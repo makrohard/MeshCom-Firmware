@@ -91,7 +91,8 @@ builds there and runs the proofs. It fails when a path of ours exists in MeshCom
 `platformio.ini` names a section that is not an environment of ours, when a size ceiling is passed
 (`tools/size.py`), or when a file of MeshCom differs after build and proofs. It runs the same in a checkout
 of MeshCom that holds the two paths: there a file of MeshCom that differs from the pin fails it at the
-start. `tools/check --help` has the rest.
+start. Its work folder (`--work`, default `~/.cache/meshcom-softnode`) is its own: one check runs in it at a
+time, and a folder that holds files and was not left by a check is refused. `tools/check --help` has the rest.
 
 One proof of `full` needs MeshCom as it runs on a board: `checks/interop.py` lets a Linux node and an emulator
 node (MeshCom's ESP32 build in QEMU) send each other a message over the simulated air. The emulator is not part

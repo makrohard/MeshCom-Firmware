@@ -16,11 +16,14 @@ against simulated LoRaHAM daemons from a loraham-pi-control CHECKOUT (`full` fai
 
 DIR (default ~/.cache/meshcom-softnode) gets DIR/firmware, a clone of MeshCom at the commit the file PIN
 names, taken from REPO (default: the address in PIN; a local clone saves the download), and one folder
-per proof. After a move of the pin an older DIR/firmware fetches the new commit from REPO. The check
-changes nothing in the clone but our own paths, and fails on any change it finds there. PlatformIO uses
-its usual folder; PLATFORMIO_CORE_DIR=<empty folder> proves a build from nothing.
+per proof. DIR is the check's own: an empty folder or one an earlier check left (DIR/softnode-check.lock
+marks it), with one check in it at a time; any other DIR ends the check before it changes a file. After
+a move of the pin an older DIR/firmware fetches the new commit from REPO. The check changes nothing in
+the clone but our own paths, and fails on any change it finds there. PlatformIO uses its usual folder;
+PLATFORMIO_CORE_DIR=<empty folder> proves a build from nothing.
 """
 import argparse
+import fcntl
 import filecmp
 import os
 import re
@@ -40,6 +43,7 @@ FOLDER = Path(__file__).resolve().parents[1]  # variants/linux_node
 REPO = FOLDER.parents[1]
 OURS = ("variants/linux_node/", "test/test_softnode_")
 OUR_SECTIONS = r"env:(linux_\w+|native_softnode)"
+LOCK = "softnode-check.lock"  # in DIR: marks the folder as the check's own, locked while a check runs
 # Rule of port.h: time and randomness of a node come from the core alone.
 NODE_PARTS_OUTSIDE_CORE = ("net", "store", "radio")
 PC_CLOCK_OR_RANDOM = r"clock_gettime|std::chrono|random_device|getrandom|urandom|arc4random"
@@ -158,6 +162,20 @@ def their_tree(firmware, address, pin):
     return failed("checkout", "--quiet", "--detach", pin) or None
 
 
+def claimed(work):
+    """The open lock file of DIR, held until the check ends. DIR is the check's own folder: empty, or left by
+    an earlier check, and no other check runs in it. Anything else ends the check before it changes a file."""
+    if any(work.iterdir()) and not (work / LOCK).exists():
+        sys.exit(f"check: {work} is not a work folder of this check (it holds files, but no {LOCK}): "
+                 "give --work an empty folder or a new name")
+    lock = open(work / LOCK, "w")
+    try:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except BlockingIOError:
+        sys.exit(f"check: another check runs in {work}: wait for it, or give --work another folder")
+    return lock
+
+
 def changed_theirs(firmware):
     """Lines of `git status` in MeshCom's checkout that are not new paths of ours."""
     status = git(firmware, "status", "--porcelain", "--untracked-files=all").splitlines()
@@ -233,6 +251,7 @@ def main():
                         if line.startswith("firmware "))
     work = args.work.resolve()
     work.mkdir(parents=True, exist_ok=True)
+    lock = claimed(work)  # noqa: F841  (held until the check ends)
     firmware = work / "firmware"
     if failure := their_tree(firmware, args.firmware or address, pin):
         sys.exit(f"check: {failure}")
