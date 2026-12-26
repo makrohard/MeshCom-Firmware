@@ -104,6 +104,16 @@ class Radio(Bridges):
         self.assertEqual(wrong.wait(timeout=20), 64)
         self.assertIn("[RADIO] radio= must be unix:<path> or tcp:<ipv4>:<port>; not starting",
                       (self.work / "wrong.err").read_text())
+        # A real radio may be behind tcp: a node on simulated time does not go there, not even with net_off=0.
+        ahead = self.start("ahead", "--clock=sim", "--net_off=0", f"--radio=tcp:127.0.0.1:{softnode.free_port()}",
+                           stdin=subprocess.DEVNULL)
+        self.assertEqual(ahead.wait(timeout=20), 64)
+        self.assertIn("[RADIO] radio=tcp: needs the real clock; with --clock=sim use radio=unix:<path>; not starting",
+                      (self.work / "ahead.err").read_text())
+        # Controls: on the same clock a Unix socket is taken; tcp: on the real clock is `quiet` below.
+        replay = self.start("replay", "--clock=sim", "--radio=unix:nobody.sock")
+        self.seen("replay.out", READY, 30)
+        self.assertIsNone(replay.poll())
         # Control: the refusal is about the form of the value, not about who answers there: a value of
         # the right form with nobody listening does not end the node.
         quiet = self.node("quiet", 1, softnode.free_port())

@@ -53,6 +53,9 @@ static void test_a_radio_value_that_cannot_work_ends_the_start() {
         TEST_ASSERT_EQUAL_MESSAGE(64, starts_with({std::string("--radio=") + wrong}), wrong);
     for (const char *right : {"tcp:127.0.0.1:1", "tcp:127.0.0.1:65535", "unix:nobody"})
         TEST_ASSERT_EQUAL_MESSAGE(0, starts_with({std::string("--radio=") + right}), right);
+    // A real radio may be behind tcp: refused with a simulated clock; a Unix socket is taken there.
+    TEST_ASSERT_EQUAL(64, starts_with({"--clock=sim", "--radio=tcp:127.0.0.1:1"}));
+    TEST_ASSERT_EQUAL(0, starts_with({"--clock=sim", "--radio=unix:nobody"}));
     // The path of a Unix socket holds 107 bytes.
     TEST_ASSERT_EQUAL(64, starts_with({"--radio=unix:" + std::string(108, 'x')}));
     TEST_ASSERT_EQUAL(0, starts_with({"--radio=unix:" + std::string(107, 'x')}));

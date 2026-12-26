@@ -76,6 +76,9 @@ extern "C" void port_radio_init(void) {
         return;
     }
     readTarget(target);
+    // Behind tcp: can be a real radio. A simulated clock runs ahead, and it would send far more often than allowed.
+    if (g_kind == Kind::Tcp && port_clock_is_sim())
+        refuse("radio=tcp: needs the real clock; with --clock=sim use radio=unix:<path>");
     const char* file = port_conf("radio_password_file", "");
     if (*file) readPassword(file);
     std::printf("[RADIO] air or bridge at %s, %s\n", target.c_str(), *file ? "with password" : "no password");

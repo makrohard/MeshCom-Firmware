@@ -20,7 +20,8 @@ delay are made by the air, not by the transport.
     returns, so the air sees every frame of a step before it moves the clock. (Tried first: TCP plus
     "wait until the send queue is empty". air measured 40-90 ms real time per write on loopback, delayed
     ACK. Dropped.)
-  - `radio=tcp:<ipv4>:<port>`: the bridge, or the air in real time, or another host.
+  - `radio=tcp:<ipv4>:<port>`: the bridge, or the air in real time, or another host. Refused with a simulated
+    clock (`--clock=sim`, exit 64): a real radio may be there, and simulated time runs ahead of real time.
   - `radio_password_file=<path>`: optional, the bridge's own file rule.
   - no `radio=`: the node runs without a radio (their glue retries quietly).
 - How, without changing their file: the glue has host and port fixed at build time and opens a TCP socket.
