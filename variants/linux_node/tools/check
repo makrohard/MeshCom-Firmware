@@ -23,6 +23,7 @@ the clone but our own paths, and fails on any change it finds there. PlatformIO 
 PLATFORMIO_CORE_DIR=<empty folder> proves a build from nothing.
 """
 import argparse
+import configparser
 import fcntl
 import filecmp
 import os
@@ -93,7 +94,11 @@ def taken_paths(their_files):
 
 def section_faults(our_ini, their_inis):
     """What our platformio.ini would do to MeshCom's: every section must be an environment of ours."""
-    sections = lambda text: re.findall(r"^\[([^\]]+)\]", text, re.M)  # noqa: E731
+    def sections(text):  # read as PlatformIO reads them, by Python's configparser: also an indented name
+        ini = configparser.RawConfigParser(strict=False, allow_no_value=True)
+        ini.read_string(text)
+        return ini.sections()
+
     theirs = {name for text in their_inis for name in sections(text)}
     faults = [f"[{name}] is not an environment of ours" for name in sections(our_ini)
               if not re.fullmatch(OUR_SECTIONS, name)]

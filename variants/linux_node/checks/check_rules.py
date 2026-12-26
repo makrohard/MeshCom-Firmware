@@ -141,6 +141,13 @@ class Sections(unittest.TestCase):
             with self.subTest(section=section):
                 self.assertTrue(check.section_faults(f"[env:linux_node]\n[{section}]\n", self.THEIRS))
 
+    def test_a_section_counts_where_platformio_reads_one(self):
+        # Seen with `pio project config`: an indented name below a section's name is a section, below an
+        # option it is one more line of that option's value.
+        self.assertEqual(check.section_faults("[env:linux_node]\n  [env]\nbuild_flags = -DX\n", self.THEIRS),
+                         ["[env] is not an environment of ours", "[env] exists in MeshCom's files"])
+        self.assertEqual(check.section_faults("[env:linux_node]\nbuild_flags = -DX\n  [env]\n", self.THEIRS), [])
+
     def test_an_environment_name_they_took_is_named(self):
         self.assertTrue(check.section_faults("[env:linux_node]\n", self.THEIRS + ["[env:linux_node]\n"]))
 
