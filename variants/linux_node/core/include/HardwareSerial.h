@@ -42,7 +42,7 @@ class HardwareSerial : public Stream {
     int _peeked = -1;
     std::string _held;          // console: a line that starts with "@", while collected and while held
     uint64_t _held_ms = 0;      // console: the time the held line is read at
-    long _held_bytes = 0;       // console: the bytes of the input the held line took, 0 once it is handed out
+    long _held_bytes = 0;       // console: the bytes of the input the held line took, 0 once its last byte is read
     bool _line_start = true;    // console: the next byte of the input starts a line
 };
 

@@ -140,11 +140,12 @@ static int console_scene() {
 }
 
 // The firmware has taken the first byte of a timed line when the node restarts: 0 when the input's place
-// is back at the line's start.
+// is back at the line's start. With --peek=1 it has taken all but the line end and has looked at that.
 static int restart_scene() {
     Serial.begin(115200);
     port_sleep_us(5000);
     if (Serial.read() != 'a') return 1;
+    if (port_conf_int("peek", 0) && (Serial.read() != 'b' || Serial.peek() != '\n')) return 3;
     Serial.before_restart();
     return lseek(STDIN_FILENO, 0, SEEK_CUR) == 0 ? 0 : 2;
 }
@@ -455,6 +456,10 @@ static void test_a_timed_line_the_firmware_has_begun_to_read_goes_back_whole_at_
     TEST_ASSERT_EQUAL(0, node("con2r", {"--scene=restart", "--clock=sim"}, file_with("con2r", "@5 ab\n")));
 }
 
+static void test_a_timed_line_whose_end_the_firmware_has_only_looked_at_goes_back_whole_at_a_restart() {
+    TEST_ASSERT_EQUAL(0, node("con2p", {"--scene=restart", "--clock=sim", "--peek=1"}, file_with("con2p", "@5 ab\n")));
+}
+
 static void test_a_simulated_clock_takes_a_timed_line_only_from_a_file() {
     TEST_ASSERT_EQUAL(70, node("con3", {"--scene=console", "--clock=sim", "--at=0,5"}, pipe_with("@5 x\n")));
     std::string said = file_of("con3", "err");
@@ -762,6 +767,7 @@ int main(int argc, char **args) {
     RUN_TEST(test_a_timed_console_line_is_held_to_its_time_and_then_read_whole);
     RUN_TEST(test_console_lines_keep_their_order_and_a_line_whose_time_is_over_is_read_at_once);
     RUN_TEST(test_a_timed_line_the_firmware_has_begun_to_read_goes_back_whole_at_a_restart);
+    RUN_TEST(test_a_timed_line_whose_end_the_firmware_has_only_looked_at_goes_back_whole_at_a_restart);
     RUN_TEST(test_a_simulated_clock_takes_a_timed_line_only_from_a_file);
     RUN_TEST(test_the_real_clock_takes_a_timed_line_from_a_pipe);
     RUN_TEST(test_a_line_without_a_time_is_read_from_a_pipe_under_a_simulated_clock);

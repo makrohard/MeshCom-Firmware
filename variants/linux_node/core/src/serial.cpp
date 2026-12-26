@@ -86,7 +86,6 @@ bool HardwareSerial::fill() {
     if (port_air_us() / 1000 < _held_ms) return false;
     _peeked = (uint8_t)_held[0];
     _held.erase(0, 1);
-    if (_held.empty()) _held_bytes = 0;
     return true;
 }
 
@@ -103,6 +102,7 @@ int HardwareSerial::read() {
     if (!fill()) return -1;
     int c = _peeked;
     _peeked = -1;
+    if (_held.empty()) _held_bytes = 0;  // the held line's last byte is taken, not only looked at
     return c;
 }
 
