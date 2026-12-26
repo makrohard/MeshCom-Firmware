@@ -1,4 +1,5 @@
-"""The controls of tools/check and tools/size.py: each rule must fail on a deliberately broken setup.
+"""The controls of tools/check, tools/size.py and the proofs' shared helper (softnode.py): each rule must
+fail on a deliberately broken setup.
 
   python3 variants/linux_node/checks/check_rules.py
 """
@@ -16,6 +17,8 @@ import time
 import unittest
 import unittest.mock
 from pathlib import Path
+
+import softnode
 
 TOOLS = Path(__file__).resolve().parents[1] / "tools"
 
@@ -41,6 +44,18 @@ class Paths(unittest.TestCase):
         self.assertEqual(check.taken_paths(["variants/t_deck/platformio.ini", "test/test_compress/a.cpp"]), [])
         self.assertEqual(check.taken_paths(["variants/linux_node/platformio.ini"]),
                          ["variants/linux_node/platformio.ini"])
+
+
+class ProofHelper(unittest.TestCase):
+    def test_a_line_that_is_still_being_written_is_no_line_yet(self):
+        with tempfile.TemporaryDirectory() as folder:
+            case = softnode.Case()
+            case.work = Path(folder)
+            (case.work / "node.out").write_text("first line\n[BOOT];ready;12")
+            self.assertEqual(case.wait_line("node.out", "first", 0), "first line")
+            self.assertIsNone(case.wait_line("node.out", "[BOOT];ready", 0), "the number may get more digits")
+            (case.work / "node.out").write_text("first line\n[BOOT];ready;1234\n")
+            self.assertEqual(case.wait_line("node.out", "[BOOT];ready", 0), "[BOOT];ready;1234")
 
 
 class FrameworkCopies(unittest.TestCase):

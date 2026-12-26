@@ -95,11 +95,13 @@ class Case(unittest.TestCase):
 
     def wait_line(self, file, text, seconds, count=1):
         """The `count`-th line of self.work/<file> that holds `text`, or None when `seconds` have passed.
-        Waits for the line, never for a fixed time."""
+        Waits for the line, never for a fixed time. A last line without its line end is not a line yet:
+        the program may still be writing it."""
         end = time.monotonic() + seconds
         while True:
             try:
-                lines = [line for line in (self.work / file).read_text(errors="replace").splitlines() if text in line]
+                whole = (self.work / file).read_text(errors="replace").rpartition("\n")[0]
+                lines = [line for line in whole.splitlines() if text in line]
                 if len(lines) >= count:
                     return lines[count - 1]
             except FileNotFoundError:
