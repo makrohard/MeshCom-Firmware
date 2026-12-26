@@ -130,7 +130,7 @@ class Gateway(softnode.Case):
         date = time.strftime("%Y-%m-%d", time.gmtime(day))
         self.assertTrue(self.wait_line("B.out", "[NTP];timeout", 30), "control: no word about a silent time server")
         status, before, _ = fetch(b, web, "/")
-        self.assertEqual(status, 200, "control: B's page does not answer")
+        self.assertTrue(status == 200 and "</html>" in before, "control: B's page does not answer")
         self.assertNotIn(date, before, "control: B shows the time server's date before its answer")
         servers.ntp = True
         said = self.wait_line("B.out", "[NTP];ok;epoch;", 90)
