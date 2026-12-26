@@ -259,6 +259,29 @@ class TheirCheckout(unittest.TestCase):
                                             capture_output=True, text=True).stdout.strip(), pin)
             self.repo = theirs
 
+    def test_a_folder_inside_the_users_repository_gets_a_clone_of_its_own_or_is_refused(self):
+        self.write("theirs.txt")
+        pin = self.commit("pin")
+        with tempfile.TemporaryDirectory() as work:
+            users = Path(work) / "users"  # holds the pin too, as a fork of MeshCom does
+            subprocess.run(["git", "clone", "--quiet", str(self.repo), str(users)], check=True)
+            self.write("later.txt")
+            self.commit("MeshCom goes on")
+            where = ["git", "-C", str(users), "rev-parse", "--abbrev-ref", "HEAD"]
+            before = subprocess.run(where, check=True, capture_output=True, text=True).stdout
+            (users / "empty").mkdir()
+            self.assertIsNone(check.their_tree(users / "empty", self.repo, pin))
+            self.assertEqual(subprocess.run(where, check=True, capture_output=True, text=True).stdout, before)
+            self.assertTrue((users / "empty/.git").exists())
+            for name, holds in (("filled", "note.txt"), ("broken", ".git")):  # .git: an empty folder, no clone
+                (users / name / holds).parent.mkdir(exist_ok=True)
+                (users / name / holds).mkdir() if holds == ".git" else (users / name / holds).write_text("x\n")
+                failure = check.their_tree(users / name, self.repo, pin)
+                self.assertRegex(failure, rf"\Acannot get MeshCom at {pin} from .* into .*/{name}: git clone: .+\Z")
+                self.assertEqual(os.listdir(users / name), [holds])
+            self.assertEqual(subprocess.run(where, check=True, capture_output=True, text=True).stdout, before)
+            self.assertNotEqual(before, "HEAD\n")  # control: the user's repository was on a branch
+
     def test_the_check_itself_ends_with_that_line_and_starts_nothing(self):
         with tempfile.TemporaryDirectory() as work:
             done = subprocess.run([sys.executable, TOOLS / "check", "quick", "--work", work, "--firmware",

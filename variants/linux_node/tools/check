@@ -135,8 +135,9 @@ def option_faults(folder):
 
 
 def their_tree(firmware, address, pin):
-    """MeshCom's tree at the pin in `firmware`: cloned from `address` when the folder is new, the pin fetched
-    when a clone from before a move of the pin does not hold it. None, or one line with git's reason."""
+    """MeshCom's tree at the pin in `firmware`: cloned from `address` when the folder holds no clone of its
+    own (git takes a new or an empty one), the pin fetched when a clone from before a move of the pin does
+    not hold it. None, or one line with git's reason."""
     if Path(address).exists():
         address = Path(address).resolve()  # a local path, to mean the same from inside the clone
 
@@ -146,7 +147,11 @@ def their_tree(firmware, address, pin):
         return done.returncode != 0 and (f"cannot get MeshCom at {pin} from {address} into {firmware}: "
                                          f"git {verb}: {reason}")
 
-    if not firmware.exists() and (failure := failed("clone", "--quiet", str(address), str(firmware), where=())):
+    # A folder that is not the top of a clone would be a part of the repository around it.
+    top = subprocess.run(["git", "-C", str(firmware), "rev-parse", "--show-toplevel"], capture_output=True, text=True,
+                         check=False).stdout.strip()
+    cloned = top == str(firmware.resolve())
+    if not cloned and (failure := failed("clone", "--quiet", str(address), str(firmware), where=())):
         return failure
     if failed("cat-file", "-e", f"{pin}^{{commit}}") and (failure := failed("fetch", "--quiet", str(address), pin)):
         return failure
