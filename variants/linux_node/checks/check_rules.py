@@ -355,6 +355,17 @@ class TheirCheckout(unittest.TestCase):
             self.assertRegex(started(work), r"\Acheck: cannot get MeshCom at ")
 
 
+class UsersGitSettings(unittest.TestCase):
+    def test_a_user_who_signs_every_commit_does_not_stop_the_proofs_small_repositories(self):
+        with tempfile.TemporaryDirectory() as home:
+            (Path(home) / ".gitconfig").write_text("[commit]\n\tgpgsign = true\n[gpg]\n\tprogram = /bin/false\n")
+            env = {name: value for name, value in os.environ.items() if name not in ("GIT_CONFIG_GLOBAL",
+                                                                                       "XDG_CONFIG_HOME")}
+            done = subprocess.run([sys.executable, __file__, "TheirCheckout.test_a_touched_file_of_theirs_is_named"],
+                                  env={**env, "HOME": home}, capture_output=True, text=True, timeout=60, check=False)
+            self.assertEqual(done.returncode, 0, done.stderr)
+
+
 class ClockAndRandom(unittest.TestCase):
     def test_only_the_core_may_name_the_pcs_clock(self):
         with tempfile.TemporaryDirectory() as folder:

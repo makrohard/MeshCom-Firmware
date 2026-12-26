@@ -36,6 +36,7 @@ from pathlib import Path
 for _name in subprocess.run(["git", "rev-parse", "--local-env-vars"], check=True, capture_output=True,
                             text=True).stdout.split():
     os.environ.pop(_name, None)
+os.environ["GIT_CONFIG_GLOBAL"] = os.devnull  # the proofs' small repositories: no signing, no hooks of the user
 
 NODE = os.environ.get("SOFTNODE_NODE", "")
 AIR = os.environ.get("SOFTNODE_AIR", "")
