@@ -141,7 +141,7 @@ class NothingToRun(unittest.TestCase):
             self.assertEqual(done.returncode, 1, done.stderr)
             self.assertIn("FAILED (failures=1)", done.stderr)
 
-    def test_git_started_by_the_check_asks_nobody_for_a_login(self):
+    def test_git_started_by_the_check_does_not_ask_at_the_terminal(self):
         with unittest.mock.patch.dict(os.environ):
             os.environ.pop("GIT_TERMINAL_PROMPT", None)
             started_without = load("check")
