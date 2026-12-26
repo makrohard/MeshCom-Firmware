@@ -47,6 +47,7 @@ same simulated time takes depends on what else the PC does.
 Exit code: 0 = all held, 1 = a check failed or a program failed, 2 = bad call or file.
 """
 import argparse
+import fcntl
 import os
 import random
 import re
@@ -191,9 +192,8 @@ def run_once(test, air, run_dir, names, limit_s):
 def _read_line(proc, limit_s):
     """First stdout line of proc, '' if it ends or says nothing within limit_s. The air writes each line whole:
     one printf, one fflush. A program in its place that stops in the middle of a line is waited for without limit."""
-    if select.select([proc.stdout], [], [], limit_s)[0]:
-        return proc.stdout.readline().decode("utf-8", "replace")
-    return ""
+    said = select.select([proc.stdout], [], [], limit_s)[0]
+    return proc.stdout.readline().decode("utf-8", "replace") if said else ""
 
 
 def check_expectations(test, run_dir):
@@ -263,8 +263,9 @@ def main():
     if not os.path.isfile(air):
         print(f"no air program at '{air}': give -D bin=DIR or -D air=PATH", file=sys.stderr)
         return 2
-
     base = os.path.abspath(args.dir)
+    os.makedirs(base, exist_ok=True)
+    fcntl.flock(os.open(base, os.O_RDONLY), fcntl.LOCK_EX | fcntl.LOCK_NB)  # held to the end: one runner in DIR
     run_dir, first_dir = os.path.join(base, "run"), os.path.join(base, "first")
     bad = 0
     for attempt in range(2 if args.replay else 1):
@@ -296,4 +297,4 @@ if __name__ == "__main__":
     try:
         sys.exit(main())
     except OSError as error:  # a folder that cannot be made, a program that cannot be started
-        sys.exit(f"FAIL {error}")
+        sys.exit("FAIL another run uses this --dir" if isinstance(error, BlockingIOError) else f"FAIL {error}")

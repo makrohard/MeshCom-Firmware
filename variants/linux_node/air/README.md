@@ -19,7 +19,8 @@ the simulated time to pass and checks the `expect` lines against `air.log` and t
 file: the air reads its lines (seed, node, link: top of `src/layout.h`), the runner reads its five words (top of
 `tools/run_mesh.py`), and the air refuses every other line; `meshcom-air --mesh <file> --dir <folder>` starts the air
 alone with the same file. `--replay` runs twice, the second time in another time zone and on one core, and fails on
-any difference in `air.log` or in what a node prints. A node that says `[NET ]...network on` fails the run. Another
+any difference in `air.log` or in what a node prints. A node that says `[NET ]...network on` fails the run.
+A run folder takes one runner at a time: a second one ends with `FAIL another run uses this --dir`. Another
 `-D seed` gives another run. `meshes/`: `real2`, `real3`, `real5`, `real20` = two, three (a line), five (a line: a
 text crosses two hops and its ACK comes back) and twenty real nodes; `hidden3` = three with a slow link and the outer
 two hidden from each other: their texts, sent a tenth of a second apart, are both lost at the node between them, and

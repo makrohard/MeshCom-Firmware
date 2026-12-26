@@ -1,6 +1,7 @@
 """Proofs of the mesh runner and the one mesh file, on real nodes: the good mesh passes twice alike,
 and every control is meshes/real2.mesh with one thing broken, which the runner must find and name.
 A check starts nothing but the runner, which ends a run whose clock stands still; one starts the air alone."""
+import fcntl
 import os
 import re
 import subprocess
@@ -123,6 +124,16 @@ class Runner(Mesh):
         code, said = self.run_mesh(REAL2, folder="a-file/below")
         self.assertEqual(code, 1, said)
         self.assertRegex(said, r"\AFAIL .*a-file/below.*\n\Z")  # and no traceback
+
+    def test_a_folder_that_another_run_uses_is_refused_unchanged(self):
+        # Without this the first run would judge the second one's files.
+        (self.work / "mesh/run").mkdir(parents=True)
+        (self.work / "mesh/run/air.log").write_text("the first run's\n", encoding="utf-8")
+        first = os.open(self.work / "mesh", os.O_RDONLY)
+        self.addCleanup(os.close, first)
+        fcntl.flock(first, fcntl.LOCK_EX)
+        self.assertEqual(self.run_mesh(REAL2), (1, "FAIL another run uses this --dir\n"))
+        self.assertEqual((self.work / "mesh/run/air.log").read_text(encoding="utf-8"), "the first run's\n")
 
     def test_a_wrong_line_fails_the_run_and_names_file_and_line(self):
         wrong = (  # the good line, what stands there instead (its last line is the wrong one), who refuses it, how
