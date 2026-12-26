@@ -31,6 +31,12 @@ import time
 import unittest
 from pathlib import Path
 
+# A proof file started alone from a git hook: git's own variables would turn the git calls of a proof to the
+# user's repository (tools/check drops them the same way before it starts one).
+for _name in subprocess.run(["git", "rev-parse", "--local-env-vars"], check=True, capture_output=True,
+                            text=True).stdout.split():
+    os.environ.pop(_name, None)
+
 NODE = os.environ.get("SOFTNODE_NODE", "")
 AIR = os.environ.get("SOFTNODE_AIR", "")
 BRIDGE = os.environ.get("SOFTNODE_BRIDGE", "")
