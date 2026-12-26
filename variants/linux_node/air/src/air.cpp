@@ -56,8 +56,15 @@ bool Air::lost_by_seed(uint64_t serial, int to, double loss) const {
 }
 
 void Air::node_up(int node, const extradio::RadioConfig& cfg, uint64_t now_us) {
-    nodes_[node].up = true;
-    nodes_[node].cfg = cfg;
+    Node& me = nodes_[node];
+    if (!same_channel(me.cfg, cfg)) {  // on another channel now: it no longer hears what was arriving
+        for (const Arrival& a : me.arrivals)
+            line(now_us, "LOST", layout_.nodes[node] + " #" + std::to_string(a.serial) + " from=" +
+                                     layout_.nodes[a.from] + " why=retuned");
+        me.arrivals.clear();
+    }
+    me.up = true;
+    me.cfg = cfg;
     char buf[96];
     std::snprintf(buf, sizeof(buf), "freq=%u bw=%u sf=%u cr=4/%u sync=0x%x preamble=%u",
                   cfg.freq_hz, cfg.bw_hz, cfg.sf, cfg.cr_denom, cfg.sync_word, cfg.preamble);

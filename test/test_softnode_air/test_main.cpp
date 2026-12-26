@@ -311,6 +311,22 @@ void test_a_node_that_restarts_during_a_frame_does_not_receive_it() {
     TEST_ASSERT_TRUE(w.log.str().find("LOST B #1 from=A why=down") != std::string::npos);
 }
 
+void test_a_node_back_on_another_channel_does_not_find_it_busy() {
+    for (int sf : {12, 11}) {  // control, factor 11: back on the same channel A's frame still keeps it busy
+        World w("node A\nnode B\nlink A B\n");
+        extradio::RadioConfig back = meshcom();
+        back.sf = sf;
+        TEST_ASSERT_TRUE(w.send("A", 0));
+        w.air.node_down(1, 1000);
+        w.air.node_up(1, back, 2000);
+        TEST_ASSERT_TRUE(w.send("B", 100000) == (sf == 12));
+        const bool dropped = w.log.str().find("2000 LOST B #1 from=A why=retuned") != std::string::npos;
+        TEST_ASSERT_TRUE(dropped == (sf == 12));
+        w.run();
+        TEST_ASSERT_TRUE(w.got.count(1) == 0);
+    }
+}
+
 std::string lossy_run(uint64_t seed, double loss, int* received) {
     World w("seed " + std::to_string(seed) + "\nnode A\nnode B\nnode C\nlink A B loss=" +
             std::to_string(loss) + "\nlink A C\n");
@@ -371,6 +387,7 @@ int main() {
     RUN_TEST(test_no_frame_is_shorter_than_the_shortest_frame);
     RUN_TEST(test_a_node_that_is_down_neither_receives_nor_sends);
     RUN_TEST(test_a_node_that_restarts_during_a_frame_does_not_receive_it);
+    RUN_TEST(test_a_node_back_on_another_channel_does_not_find_it_busy);
     RUN_TEST(test_loss_follows_the_seed);
     RUN_TEST(test_events_of_the_same_microsecond_come_in_the_order_they_were_made);
     return UNITY_END();
