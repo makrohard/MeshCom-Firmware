@@ -11,9 +11,9 @@
 // per second it reaches, for whoever waits for the run: it goes on); "air done" = the run is
 // over, the sockets close after this line.
 // Exit code: 0 = ran to --until (or, without --until, to a signal), 2 = bad call or mesh file,
-// a DIR another air runs in, or a log that could not be written, 3 = a node did not answer the clock, 4 = stopped by a
-// signal before --until, 5 = --clock sim: something reached a node before the free time the
-// air had promised it.
+// a DIR another air runs in, or a log or port file that could not be written, 3 = a node did
+// not answer the clock, 4 = stopped by a signal before --until, 5 = --clock sim: something
+// reached a node before the free time the air had promised it.
 //
 // --clock real: the PC's clock runs the air. For a user's node, a bridge, an emulator.
 // --clock sim:  the air keeps one virtual time and every node's clock follows it, so the
@@ -168,7 +168,11 @@ public:
                     err = "cannot listen on 127.0.0.1 for " + p.name;
                     return false;
                 }
-                std::ofstream(base + ".port") << "127.0.0.1:" << port << "\n";
+                std::ofstream file(base + ".port");
+                if (!(file << "127.0.0.1:" << port << std::endl)) {
+                    err = "cannot write " + base + ".port";
+                    return false;
+                }
             }
         }
         return true;

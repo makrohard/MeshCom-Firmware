@@ -78,6 +78,20 @@ class Runner(Mesh):
                 self.assertEqual(done.returncode, 2, done.stderr)
                 self.assertIn(f"cannot make the socket {folder}/A.radio: {why}", done.stderr)
 
+    def test_the_air_started_alone_says_which_file_it_cannot_write_or_read(self):
+        (self.work / "test.mesh").write_text("node A\n", encoding="utf-8")
+        (self.work / "air/A.port").mkdir(parents=True)  # a folder where the port file would be
+        (self.work / "folder.mesh").mkdir()
+        reasons = (("test.mesh", "air: cannot write air/A.port"), ("folder.mesh", "air: folder.mesh: cannot read"))
+        for mesh, why in reasons:
+            with self.subTest(why):
+                done = subprocess.run(
+                    [Path(softnode.AIR) / "meshcom-air", "--mesh", mesh, "--dir", "air", "--clock", "real",
+                     "--until", "1000"], capture_output=True, text=True, timeout=60, cwd=self.work)
+                self.assertEqual(done.returncode, 2, done.stderr)
+                self.assertIn(why, done.stderr)
+                self.assertNotIn("air ready", done.stdout)
+
     def test_a_second_air_in_the_folder_is_refused_and_the_first_still_answers(self):
         self.air("node A\nnode B\nlink A B\n")
         second = subprocess.run(

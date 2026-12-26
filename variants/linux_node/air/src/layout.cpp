@@ -126,6 +126,7 @@ bool parse_layout(std::istream& in, Layout& out, std::string& err) {
         }
     }
 
+    if (in.bad()) { err = "cannot read the file"; return false; }
     if (lay.nodes.empty()) { err = "no node line"; return false; }
     const size_t n = lay.nodes.size();
     lay.links.assign(n * n, Link{});
