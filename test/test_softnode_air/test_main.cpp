@@ -360,7 +360,6 @@ void test_loss_follows_the_seed() {
     TEST_ASSERT_TRUE(none == 0 && all == 200);
 }
 
-// What happens in the same microsecond happens in the order it was made, on every run.
 // Which of A's 200 frames C gets over a link that loses half, beside a link A B that loses `loss_b`.
 std::string got_at_c(const char* loss_b) {
     World w(std::string("seed 42\nnode A\nnode B\nnode C\nlink A B loss=") + loss_b + "\nlink A C loss=0.5\n");
@@ -379,6 +378,7 @@ void test_the_loss_of_one_link_does_not_shift_anothers() {
     TEST_ASSERT_TRUE(got_at_c("0").find('0') != std::string::npos);  // control: C does lose frames
 }
 
+// What happens in the same microsecond happens in the order it was made, on every run.
 void test_events_of_the_same_microsecond_come_in_the_order_they_were_made() {
     World two("node A\nnode B\nnode C\nlink A B\nlink C B\n");  // A and C do not hear each other
     TEST_ASSERT_TRUE(two.send("A", 0));

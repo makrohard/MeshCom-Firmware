@@ -9,7 +9,7 @@
 //
 // The cable repeats whole frames: a frame starts on the far side when it has ended on the near
 // side, so it arrives one time on air late. On "channel busy" it tries again 200 ms later, ten
-// times in all; it keeps eight frames per direction and drops what does not fit. A frame does not wait for a
+// tries in all; it keeps eight frames per direction and drops what does not fit. A frame does not wait for a
 // far side that is away: it is dropped (why=down), as a radio that is off sends nothing later.
 // Lines on stdout: "<ms> a UP", "<ms> a>b SENT len=<n>", "<ms> a>b DROPPED len=<n> why=<word>", and
 // while a side is not up, each time the radio client names another reason: "<ms> a NOT UP why=<word>".

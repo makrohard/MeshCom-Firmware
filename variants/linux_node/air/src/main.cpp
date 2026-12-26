@@ -11,9 +11,9 @@
 // over several seconds gives one line; for whoever waits for the run: it goes on); "air done"
 // = the run is over, the sockets close after this line.
 // Exit code: 0 = ran to --until (or, without --until, to a signal), 2 = bad call or mesh file,
-// a DIR another air runs in, or a log or port file that could not be written, 3 = a node did
-// not answer the clock, 4 = stopped by a signal before --until, 5 = --clock sim: something
-// reached a node before the free time the air had promised it.
+// a DIR that cannot be opened or that another air runs in, or a log, socket or port file that
+// could not be made, 3 = a node did not answer the clock, 4 = stopped by a signal before
+// --until, 5 = --clock sim: something reached a node before the free time the air had promised it.
 //
 // --clock real: the PC's clock runs the air. For a user's node, a bridge, an emulator.
 // --clock sim:  the air keeps one virtual time and every node's clock follows it, so the
@@ -284,9 +284,10 @@ private:
 
     // The node may run on by itself until something can reach its radio socket: the next
     // frame end or arrival that is known now, or the end of the shortest frame that any
-    // radio that is up could start now. A radio that comes up later reaches a node only with
-    // that node's bandwidth and spreading factor, so only a shorter preamble could make its
-    // frame shorter: MeshCom's country profiles all use 8. keep_promise() checks it.
+    // radio that is up could start now. A radio that comes up later must have that node's
+    // bandwidth and spreading factor to reach it; a shorter preamble, or a lower coding rate in
+    // a frame of a few bytes, could still make its frame shorter. MeshCom's country profiles
+    // all use preamble 8 and coding rate 4/6; keep_promise() notices a frame that comes early.
     void go(Port& p) {
         const uint64_t frame = air_.shortest_frame_us();
         const uint64_t free_us = std::min({clock_.now_us + (frame == air::kNever ? kQuietWindowUs : frame),
