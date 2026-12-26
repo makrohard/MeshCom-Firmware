@@ -1,4 +1,4 @@
-// SPI on a PC: no bus in this build. Transfers return zeros. (The radio is reached through the radio part, radio/.)
+// SPI on a PC: no bus in this build. A single value reads as zero, a buffer stays as it was. (The radio: radio/.)
 #pragma once
 #include <stddef.h>
 #include <stdint.h>

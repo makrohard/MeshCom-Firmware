@@ -55,8 +55,9 @@ MeshCom that uses one more name fails the build with that name; the answer is on
   no LED, no battery voltage (shows 0), no relay or sensor on a pin.
 - I2C (`Wire`): every address answers "nobody there". Cost: no display, no BME/INA/RTC sensors; the firmware
   reports them as not found and goes on.
-- SPI: transfers return 0. The radio never goes through it: the node uses MeshCom's external-radio backend
-  (`radio/`). RadioLib is compiled in unchanged only because the firmware's files name its types.
+- SPI: a single value reads as 0, a buffer stays as it was. The radio never goes through it: the node uses MeshCom's
+  external-radio backend (`radio/`). RadioLib is compiled in unchanged only because the firmware's files name its
+  types.
 - Bluetooth: off through MeshCom's own switch `DISABLE_BLE`; `NimBLEDevice.h` here holds only the names the
   main file uses outside that switch. Cost: no phone app over Bluetooth; the page and the network ports stay.
 - Chip facts (`ESP.getChipModel` and friends): "Linux", revision 0, 4 MB flash, package 0.
@@ -69,5 +70,9 @@ MeshCom that uses one more name fails the build with that name; the answer is on
 ## Bends for a PC compiler (no cost to a user)
 - `char` is unsigned as on the ESP32 (`-funsigned-char`); `unix` is freed for MeshCom's variable of that name;
   `std::__cxx11::string` (esp32_main.cpp:2925) gets its GCC 8 place back; `sniprintf` is `snprintf`.
+- One fetched library, SparkFun's u-blox GNSS, is written for newlib's `strchr()` and needs `-fpermissive`
+  against glibc's (`build.py`). The node is built with `-O2` as every board build is: MeshCom's sensor code
+  names variables of sensors a board leaves out in branches that only the optimiser removes, so without it
+  the node does not link (`platformio.ini`).
 - `long` and pointers are 64 bit here, 32 bit on the board: what that costs is the restart before the clock wrap,
   above.
