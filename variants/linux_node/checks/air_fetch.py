@@ -54,10 +54,14 @@ class Fetch(softnode.Case):
             (got / ".git/info/exclude").write_text("b.txt\n", encoding="utf-8")
             (got / "b.txt").write_text("mine", encoding="utf-8")
 
+        def unreadable():  # git cannot say what changed
+            (got / "a.txt").write_text("mine", encoding="utf-8")
+            (got / ".git/index").write_bytes(b"no index")
+
         spoiled = {"changed": lambda: (got / "a.txt").write_text("mine", encoding="utf-8"),
                    "missing": lambda: (got / "a.txt").unlink(),
                    "added": lambda: (got / "b.txt").write_text("mine", encoding="utf-8"),
-                   "added and ignored": ignored}
+                   "added and ignored": ignored, "changed, no index": unreadable}
         for how, spoil in spoiled.items():
             with self.subTest(how):
                 self.assertEqual(self.fetch(self.source, self.tip), (0, ""))

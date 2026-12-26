@@ -18,9 +18,9 @@ def fetch(address, commit, folder):
     if not re.fullmatch(r"[0-9a-f]{40}", commit):
         return f"'{commit}' is not a full commit id (40 hex digits)"
     call = "env -u GIT_DIR -u GIT_INDEX_FILE GIT_TERMINAL_PROMPT=0 git -C".split() + [folder]  # not a hook's repository
-    state = [subprocess.run([*call, *words.split()], capture_output=True, text=True, check=False).stdout
+    state = [subprocess.run([*call, *words.split()], capture_output=True, text=True, check=False)
              for words in ("rev-parse HEAD", "status --porcelain --ignored --untracked-files=normal")]
-    if (Path(folder) / ".git").exists() and state == [commit + "\n", ""]:
+    if (Path(folder) / ".git").exists() and [(s.returncode, s.stdout) for s in state] == [(0, commit + "\n"), (0, "")]:
         return None
     shutil.rmtree(folder, ignore_errors=True)
     Path(folder).mkdir(parents=True)
