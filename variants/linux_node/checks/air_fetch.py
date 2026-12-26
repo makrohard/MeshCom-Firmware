@@ -66,6 +66,15 @@ class Fetch(softnode.Case):
                 self.assertEqual({path.name: path.read_text(encoding="utf-8") for path in got.iterdir()
                                   if path.is_file()}, {"a.txt": "two"})
 
+    def test_an_added_file_is_seen_when_the_users_git_settings_hide_untracked_files(self):
+        settings = self.work / "gitconfig"
+        settings.write_text("[status]\n\tshowUntrackedFiles = no\n", encoding="utf-8")
+        with unittest.mock.patch.dict(os.environ, {"GIT_CONFIG_GLOBAL": str(settings)}):
+            self.assertEqual(self.fetch(self.source, self.tip), (0, ""))
+            (self.work / "got/b.txt").write_text("mine", encoding="utf-8")
+            self.assertEqual(self.fetch(self.source, self.tip), (0, ""))
+        self.assertEqual([path.name for path in (self.work / "got").iterdir() if path.is_file()], ["a.txt"])
+
     def test_a_call_from_a_git_hook_leaves_the_hooks_repository_alone(self):
         # In a hook git names the repository it works on in these two variables.
         state = [["git", "-C", self.source, *words] for words in (["rev-parse", "HEAD"], ["status", "--porcelain"])]

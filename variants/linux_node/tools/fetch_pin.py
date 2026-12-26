@@ -19,7 +19,7 @@ def fetch(address, commit, folder):
         return f"'{commit}' is not a full commit id (40 hex digits)"
     call = "env -u GIT_DIR -u GIT_INDEX_FILE GIT_TERMINAL_PROMPT=0 git -C".split() + [folder]  # not a hook's repository
     state = [subprocess.run([*call, *words.split()], capture_output=True, text=True, check=False).stdout
-             for words in ("rev-parse HEAD", "status --porcelain --ignored")]
+             for words in ("rev-parse HEAD", "status --porcelain --ignored --untracked-files=normal")]
     if (Path(folder) / ".git").exists() and state == [commit + "\n", ""]:
         return None
     shutil.rmtree(folder, ignore_errors=True)
