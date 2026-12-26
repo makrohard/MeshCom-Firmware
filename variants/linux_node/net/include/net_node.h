@@ -11,8 +11,9 @@
 //   net_off=1              the node stays offline: no internet socket, no listening port, no name lookup.
 //                          Default with a simulated clock (--clock=sim), so a replay gives the same
 //                          result on every run and never reaches a real server; net_off=0 switches
-//                          the network on there. With the network off the radio needs a Unix socket:
-//                          with radio=tcp: the node says so at its first network call and ends (64).
+//                          the network on there. With the network off on the real clock a radio=tcp:
+//                          ends the node at its first network call (64). With a simulated clock the
+//                          radio part ends it at the start (64), whatever net_off says.
 //                          One line on stderr at the node's first network call says which it is:
 //                          "[NET ]...network off" or "[NET ]...network on".
 //
