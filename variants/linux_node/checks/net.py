@@ -228,7 +228,9 @@ class Net(softnode.Case):
             with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as server:
                 server.bind((NAME_SERVER, 53))
                 server.settimeout(60)
-                with unittest.mock.patch.dict(os.environ, environment):
+                with unittest.mock.patch.dict(os.environ):
+                    os.environ.pop("RES_OPTIONS", None)  # the one of whoever runs this check
+                    os.environ.update(environment)
                     node = self.node(name, softnode.address(1), softnode.free_port())
                 # MeshCom restarts the node by itself after the WiFi settings; then it asks.
                 self.say(node, name, "--setcall XX1AAA-1", "--setssid linux", "--setpwd linux", "--webserver on")
