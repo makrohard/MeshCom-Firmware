@@ -206,6 +206,12 @@ def overlay(repo, firmware, files):
         shutil.copy2(repo / name, firmware / name)
 
 
+def proofs_command(proofs):
+    """How a checks/*.py runs, from its own folder: by unittest's loader, which finds the tests of a file
+    whether or not the file ends with the two lines that start them."""
+    return [sys.executable, "-m", "unittest", proofs.stem]
+
+
 def end_check(number, frame):
     """What SIGTERM and SIGHUP do while a check program runs: end the check as Ctrl-C does, by an exception."""
     sys.exit(128 + number)
@@ -320,7 +326,7 @@ def main():
                 env[name] = str(given.resolve())
         for proofs in sorted((ours / "checks").glob("*.py")):
             if proofs.name not in ("softnode.py", "check_rules.py"):
-                run.command(f"proofs of {proofs.stem}", [sys.executable, proofs], env=env)
+                run.command(f"proofs of {proofs.stem}", proofs_command(proofs), cwd=proofs.parent, env=env)
     if args.set == "full":
         run.command(f"MeshCom's own {THEIR_BOARD} still builds", ["pio", "run", "-e", THEIR_BOARD], cwd=firmware,
                     limit=BUILD_LIMIT)

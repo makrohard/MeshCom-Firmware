@@ -131,6 +131,16 @@ class NothingToRun(unittest.TestCase):
             self.assertEqual((run.failed, os.listdir(folder)), (1, []))
         self.assertEqual([signal.getsignal(number) for number in (signal.SIGTERM, signal.SIGHUP)], handlers)
 
+    def test_a_proof_file_without_the_lines_that_start_it_still_runs_its_tests(self):
+        with tempfile.TemporaryDirectory() as folder:
+            proofs = Path(folder) / "cut_off.py"
+            proofs.write_text("import unittest\nclass A(unittest.TestCase):\n"
+                              "    def test_a(self):\n        self.fail()\n")
+            done = subprocess.run(check.proofs_command(proofs), cwd=folder, capture_output=True, text=True, timeout=60,
+                                  check=False)
+            self.assertEqual(done.returncode, 1, done.stderr)
+            self.assertIn("FAILED (failures=1)", done.stderr)
+
     def test_git_started_by_the_check_asks_nobody_for_a_login(self):
         with unittest.mock.patch.dict(os.environ):
             os.environ.pop("GIT_TERMINAL_PROMPT", None)
