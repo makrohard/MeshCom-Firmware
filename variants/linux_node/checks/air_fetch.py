@@ -46,6 +46,26 @@ class Fetch(softnode.Case):
             self.assertEqual(self.fetch(self.source, commit), (0, ""))
             self.assertEqual((self.work / "got/a.txt").read_text(encoding="utf-8"), text)
 
+    def test_a_folder_with_a_changed_missing_or_added_file_is_made_new(self):
+        got = self.work / "got"
+
+        def ignored():  # a file that a rule of the folder's own repository hides from a plain `git status`
+            (got / ".git/info").mkdir(exist_ok=True)
+            (got / ".git/info/exclude").write_text("b.txt\n", encoding="utf-8")
+            (got / "b.txt").write_text("mine", encoding="utf-8")
+
+        spoiled = {"changed": lambda: (got / "a.txt").write_text("mine", encoding="utf-8"),
+                   "missing": lambda: (got / "a.txt").unlink(),
+                   "added": lambda: (got / "b.txt").write_text("mine", encoding="utf-8"),
+                   "added and ignored": ignored}
+        for how, spoil in spoiled.items():
+            with self.subTest(how):
+                self.assertEqual(self.fetch(self.source, self.tip), (0, ""))
+                spoil()
+                self.assertEqual(self.fetch(self.source, self.tip), (0, ""))
+                self.assertEqual({path.name: path.read_text(encoding="utf-8") for path in got.iterdir()
+                                  if path.is_file()}, {"a.txt": "two"})
+
     def test_a_call_from_a_git_hook_leaves_the_hooks_repository_alone(self):
         # In a hook git names the repository it works on in these two variables.
         state = [["git", "-C", self.source, *words] for words in (["rev-parse", "HEAD"], ["status", "--porcelain"])]

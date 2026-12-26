@@ -2,9 +2,9 @@
 """fetch_pin.py ADDRESS COMMIT FOLDER: put the files of one commit of a git repository into FOLDER.
 
 COMMIT is the full commit id (40 hex digits): git checks what arrives against it, so the id is the
-proof that the files are the pinned ones. A FOLDER that already holds that commit is left alone, so
-only the first build needs the network. On failure: one line "setup failed: ..." with the address
-and the first line of git's reason, exit code 1, and no FOLDER that looks done.
+proof that the files are the pinned ones. A FOLDER that holds that commit and nothing else is left alone,
+so only the first build needs the network; one with a changed, missing or added file is made new. On
+failure: one line "setup failed: ..." with the address and the first line of git's reason, exit code 1.
 """
 import re
 import shutil
@@ -17,18 +17,18 @@ def fetch(address, commit, folder):
     """None when FOLDER holds the commit's files (fetched now or before), else the text of the failure."""
     if not re.fullmatch(r"[0-9a-f]{40}", commit):
         return f"'{commit}' is not a full commit id (40 hex digits)"
-    folder, done = Path(folder), Path(folder) / f".fetched-{commit}"
-    if done.exists():
+    call = "env -u GIT_DIR -u GIT_INDEX_FILE GIT_TERMINAL_PROMPT=0 git -C".split() + [folder]  # not a hook's repository
+    state = [subprocess.run([*call, *words.split()], capture_output=True, text=True, check=False).stdout
+             for words in ("rev-parse HEAD", "status --porcelain --ignored")]
+    if (Path(folder) / ".git").exists() and state == [commit + "\n", ""]:
         return None
     shutil.rmtree(folder, ignore_errors=True)
-    folder.mkdir(parents=True)
-    call = "env -u GIT_DIR -u GIT_INDEX_FILE GIT_TERMINAL_PROMPT=0 git".split()  # not a git hook's repository
+    Path(folder).mkdir(parents=True)
     for words in (["init", "-q"], ["fetch", "-q", "--depth=1", address, commit], ["checkout", "-q", "FETCH_HEAD"]):
-        git = subprocess.run([*call, "-C", folder, *words], capture_output=True, text=True, check=False)
+        git = subprocess.run([*call, *words], capture_output=True, text=True, check=False)
         if git.returncode != 0:
             reason = git.stderr.strip().splitlines() or ["git said nothing"]
             return f"cannot get commit {commit} from {address}: {reason[0]}"
-    done.touch()
     return None
 
 
