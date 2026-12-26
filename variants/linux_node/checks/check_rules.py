@@ -242,6 +242,12 @@ class TheirCheckout(unittest.TestCase):
             (joined / "new.txt").write_text("x\n")
             self.assertEqual(sorted(check.foreign_paths(check.our_files(joined, self.repo))),
                              ["new.txt", "platformio.ini"])
+            # A file of theirs that is gone is no file of ours, so it is looked for by name.
+            theirs = [".gitignore", "platformio.ini"]
+            self.assertEqual(check.missing_theirs(joined, theirs), [])
+            (joined / ".gitignore").unlink()
+            self.assertEqual(check.missing_theirs(joined, theirs), [".gitignore: this file of MeshCom is missing"])
+            self.assertEqual(check.missing_theirs(Path(work) / "ours alone", theirs), [])
 
     def test_a_file_deleted_and_not_committed_yet_is_not_ours(self):
         self.write("variants/linux_node/kept")

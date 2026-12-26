@@ -92,6 +92,13 @@ def foreign_paths(files):
     return [name for name in files if not name.startswith(OURS)]
 
 
+def missing_theirs(repo, their_files):
+    """Files of MeshCom at the pin that a checkout of MeshCom with our two places lacks. A repository with
+    none of them is our own: it lacks nothing."""
+    missing = [name for name in their_files if not (repo / name).exists()]
+    return [f"{name}: this file of MeshCom is missing" for name in missing] if len(missing) < len(their_files) else []
+
+
 def taken_paths(their_files):
     """Paths in MeshCom's tree at the pin that lie in our two places."""
     return [name for name in their_files if name.startswith(OURS)]
@@ -282,7 +289,8 @@ def main():
     their_files = git(firmware, "ls-tree", "-r", "--name-only", pin).splitlines()
     their_inis = [git(firmware, "show", f"{pin}:{name}") for name in their_files
                   if name == "platformio.ini" or re.fullmatch(r"variants/[^/]+/platformio\.ini", name)]
-    run.step("our repository holds only variants/linux_node and test/test_softnode_*", foreign_paths(files))
+    run.step("our repository holds only variants/linux_node and test/test_softnode_*",
+             foreign_paths(files) + missing_theirs(REPO, their_files))
     run.step("these paths are new in MeshCom's tree at the pin", taken_paths(their_files))
     run.step("our platformio.ini adds only environments of our own",
              section_faults((FOLDER / "platformio.ini").read_text(), their_inis))
