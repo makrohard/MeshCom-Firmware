@@ -34,7 +34,7 @@ struct PortTask {
     int prio = 0;
     State state = READY;
     uint64_t wake_us = PORT_FOREVER;  // BLOCKED: when the wait ends by itself
-    PortWait *waiting = nullptr;      // BLOCKED: where it waits, if anywhere
+    PortWait *waiting = nullptr;      // in port_wait(): the wait object, until the task runs again
     uint64_t seq = 0;                 // order among ready tasks of one priority
     std::condition_variable cv;
     void (*fn)(void *) = nullptr;
@@ -87,7 +87,6 @@ void make_ready(PortTask *t) {
     if (t->waiting) {
         auto &q = t->waiting->waiters;
         q.erase(std::remove(q.begin(), q.end(), t), q.end());
-        t->waiting = nullptr;
     }
     t->state = READY;
     t->wake_us = PORT_FOREVER;
@@ -308,7 +307,8 @@ PortWait *port_wait_new(void) { return new PortWait; }
 void port_wait_free(PortWait *w) {
     if (!w) return;
     Lock lk(g_m);
-    for (PortTask *t : std::deque<PortTask *>(w->waiters)) make_ready(t);  // nobody waits on freed memory
+    for (PortTask *t : g_tasks)  // a waiter, or a task made ready that has not run since, would go on in freed memory
+        if (t->waiting == w) die("a queue or semaphore is deleted while a task waits at it");
     delete w;
 }
 
@@ -322,6 +322,7 @@ void port_wait(PortWait *w, uint64_t timeout_us) {
     self->waiting = w;
     w->waiters.push_back(self);
     switch_away(lk, self);
+    self->waiting = nullptr;
 }
 
 void port_wake_one(PortWait *w) {

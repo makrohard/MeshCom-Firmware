@@ -221,11 +221,36 @@ static int tasks_scene() {
     got << ";queue ";
     for (int item; xQueueReceive(g_queue, &item, pdMS_TO_TICKS(250)) == pdTRUE;) got << item;
     got << " " << port_peek_us() / 1000 << ";shared ";
+    vQueueDelete(g_queue);  // by a task that has waited at it and runs again: allowed
     g_mutex = xSemaphoreCreateMutex();
     xTaskCreate(adder, "adder 1", 4096, NULL, 1, NULL);
     xTaskCreate(adder, "adder 2", 4096, NULL, 1, NULL);
     while (g_through < 2) vTaskDelay(pdMS_TO_TICKS(1));
     got << g_shared;
+    return 0;
+}
+
+// A queue is deleted while another task is at it: --at=receive, it waits for an item; --at=send, it waits
+// for room; --at=woken, an item came for it, but it has not run since: the node ends. --at=gone, it waited
+// for an item and was deleted: nobody is at the queue, the scene ends with 0.
+static void at_the_queue(void *) {
+    int item = 0;
+    if (port_conf("at", "") == std::string("send")) xQueueSend(g_queue, &item, portMAX_DELAY);
+    else xQueueReceive(g_queue, &item, portMAX_DELAY);
+    vTaskDelete(NULL);
+}
+
+static int delete_scene() {
+    std::string at = port_conf("at", "");
+    int item = 1;
+    g_queue = xQueueCreate(1, sizeof(int));
+    if (at == "send") xQueueSend(g_queue, &item, 0);  // the queue is full: the other task's send waits
+    TaskHandle_t other = NULL;
+    xTaskCreate(at_the_queue, "other", 4096, NULL, 1, &other);
+    vTaskDelay(pdMS_TO_TICKS(1));                     // the other task runs up to its wait
+    if (at == "woken") xQueueSend(g_queue, &item, 0);
+    if (at == "gone") vTaskDelete(other);
+    vQueueDelete(g_queue);
     return 0;
 }
 
@@ -254,7 +279,7 @@ static int shutdown_scene() {
 // sleep = every task sleeps. It ends with 0 after --for_s real seconds, unless the guard ends it before.
 // console = console_scene(), restart = restart_scene(), clock = clock_scene(), readings = readings_scene(),
 // pipe = pipe_scene(),
-// tasks = tasks_scene(), shutdown = shutdown_scene().
+// tasks = tasks_scene(), delete = delete_scene(), shutdown = shutdown_scene().
 // known = the node names its options as the real node's main() does, with a short list, and ends with 0.
 static int scene(int argc, char **argv) {
     port_init(argc, argv);
@@ -271,6 +296,7 @@ static int scene(int argc, char **argv) {
     if (name == "pipe") _exit(pipe_scene());
     if (port_conf_int("err_full", 0)) fill_stderr();
     if (name == "tasks") _exit(tasks_scene());
+    if (name == "delete") _exit(delete_scene());
     if (name == "shutdown") _exit(shutdown_scene());
     if (name == "spin") port_task_create(spinner, nullptr, "spinner", 2);
     if (name == "turns") {
@@ -351,6 +377,29 @@ static void test_a_write_to_a_pipe_that_nobody_reads_fails_and_the_node_stays() 
 static void test_tasks_a_queue_and_semaphores_as_the_firmware_uses_them() {
     TEST_ASSERT_EQUAL(0, node("tasks", {"--scene=tasks", "--clock=sim"}));
     TEST_ASSERT_EQUAL_STRING("binary 010;full 110;queue 12345 250;shared 6", file_of("tasks", "got").c_str());
+}
+
+static void assert_deleting_the_queue_ends_the_node(const std::string &at) {
+    std::string folder = "del-" + at;
+    TEST_ASSERT_EQUAL(70, node(folder.c_str(), {"--scene=delete", "--clock=sim", "--at=" + at}));
+    std::string said = file_of(folder.c_str(), "err");
+    TEST_ASSERT_NOT_NULL_MESSAGE(strstr(said.c_str(), "is deleted while a task waits at it"), said.c_str());
+}
+
+static void test_deleting_a_queue_a_task_waits_at_for_an_item_ends_the_node_with_70() {
+    assert_deleting_the_queue_ends_the_node("receive");
+}
+
+static void test_deleting_a_queue_a_task_waits_at_for_room_ends_the_node_with_70() {
+    assert_deleting_the_queue_ends_the_node("send");
+}
+
+static void test_deleting_a_queue_whose_item_a_woken_task_has_not_taken_yet_ends_the_node_with_70() {
+    assert_deleting_the_queue_ends_the_node("woken");
+}
+
+static void test_a_queue_whose_only_waiter_was_deleted_can_be_deleted() {
+    TEST_ASSERT_EQUAL(0, node("del-gone", {"--scene=delete", "--clock=sim", "--at=gone"}));
 }
 
 // The firmware restarts by both names; on a board ESP.restart() is esp_restart().
@@ -648,6 +697,10 @@ int main(int argc, char **args) {
     RUN_TEST(test_tasks_that_only_take_turns_are_alive);
     RUN_TEST(test_a_write_to_a_pipe_that_nobody_reads_fails_and_the_node_stays);
     RUN_TEST(test_tasks_a_queue_and_semaphores_as_the_firmware_uses_them);
+    RUN_TEST(test_deleting_a_queue_a_task_waits_at_for_an_item_ends_the_node_with_70);
+    RUN_TEST(test_deleting_a_queue_a_task_waits_at_for_room_ends_the_node_with_70);
+    RUN_TEST(test_deleting_a_queue_whose_item_a_woken_task_has_not_taken_yet_ends_the_node_with_70);
+    RUN_TEST(test_a_queue_whose_only_waiter_was_deleted_can_be_deleted);
     RUN_TEST(test_a_restart_by_either_name_runs_the_shutdown_handlers_before_the_new_start);
     RUN_TEST(test_a_timed_console_line_is_held_to_its_time_and_then_read_whole);
     RUN_TEST(test_console_lines_keep_their_order_and_a_line_whose_time_is_over_is_read_at_once);
