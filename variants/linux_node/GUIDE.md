@@ -235,10 +235,12 @@ The node says why in one line and ends. The most common lines:
 |---|---|---|
 | `node: --dir is missing: every node needs its own folder` | 64 | start it with `--dir=<folder>` |
 | `node: unknown option: <name> (command line or node.conf). The options: ...` | 64 | a mistyped option, on the command line or in `node.conf` |
+| `node: cannot read <folder>/node.conf: <reason>` | 64 | `node.conf` is there and cannot be read, for example a folder in its place |
 | `[RADIO] radio= must be unix:<path> or tcp:<ipv4>:<port>; not starting` | 64 | a wrong `--radio` value |
 | `[NET ]...radio=tcp: needs the network: set net_off=0, or use radio=unix:<path>; not starting` | 64 | a `tcp:` radio while the network is off (`net_off=1`) |
 | `[RADIO] cannot open radio_password_file; not starting` | 64 | the file named by `--radio_password_file` is missing or unreadable |
 | `node: <folder> is in use by another node (or cannot be written)` | 73 | two nodes on one folder |
+| `node: <folder>/mac: no hardware address can be read from it` | 73 | the file `mac` cannot be read or does not hold 6 bytes; the node leaves it as it is. Without the file, or with an empty one, the node makes a new address |
 | `saved settings: <file> line <n>: the end line does not match the number of keys. The node does not start and changed nothing; repair or remove that file.` | 78 | a settings file edited by hand whose `end` line does not fit (part 9) |
 
 These lines come while the node runs on:
