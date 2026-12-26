@@ -230,6 +230,18 @@ class TheirCheckout(unittest.TestCase):
             self.assertEqual(sorted(check.foreign_paths(check.our_files(joined, self.repo))),
                              ["new.txt", "platformio.ini"])
 
+    def test_a_file_deleted_and_not_committed_yet_is_not_ours(self):
+        self.write("variants/linux_node/kept")
+        self.write("variants/linux_node/na\u00efve")
+        self.write("variants/linux_node/deleted")
+        self.commit("ours")
+        (self.repo / "variants/linux_node/deleted").unlink()
+        with tempfile.TemporaryDirectory() as firmware:
+            ours = [name for name in check.our_files(self.repo, Path(firmware)) if name.startswith(check.OURS)]
+            self.assertEqual(ours, ["variants/linux_node/kept", "variants/linux_node/na\u00efve"])
+            check.overlay(self.repo, Path(firmware), ours)  # the step that failed on the missing file
+            self.assertEqual(sorted(os.listdir(Path(firmware) / "variants/linux_node")), ["kept", "na\u00efve"])
+
     def commit(self, message):
         self.git("add", ".")
         self.git("-c", "user.name=t", "-c", "user.email=t@t", "commit", "--quiet", "-m", message)

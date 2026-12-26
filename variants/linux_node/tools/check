@@ -79,7 +79,10 @@ def our_files(repo, firmware):
     """Tracked and new files of our repository (not the ignored ones), as paths from its top. In a checkout
     of MeshCom that holds our two places its files lie beside them: outside our places a file that is the
     same as in `firmware`, MeshCom at the pin, is not ours."""
-    names = git(repo, "ls-files", "-co", "--exclude-standard").splitlines()
+    # -z: names as they are, also with a letter git would quote. It still lists a file that is deleted and
+    # not committed yet.
+    names = [name for name in git(repo, "ls-files", "-coz", "--exclude-standard").split("\0")[:-1]
+             if (repo / name).exists()]
     return [name for name in names if name.startswith(OURS) or not (firmware / name).is_file()
             or not filecmp.cmp(repo / name, firmware / name, shallow=False)]
 
