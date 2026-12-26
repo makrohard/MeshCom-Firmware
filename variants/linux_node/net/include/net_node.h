@@ -2,8 +2,8 @@
 // every address and port the node listens on goes through these functions. The settings come from
 // the node's own configuration (port.h: an argument --key=value or a line key=value in <dir>/node.conf):
 //
-//   net_addr=127.0.1.7     the node's own IPv4 address: every listening or bound socket of this
-//                          process uses it, and the node reports it as its IP.
+//   net_addr=127.0.1.7     the node's own IPv4 address: a socket the firmware binds to all addresses gets
+//                          this one, one it binds to an address of its own keeps that. Reported as its IP.
 //                          Not set: all addresses of the PC, reported IP = the PC's own; a second
 //                          node on the PC then needs other ports (net_port_<port>).
 //   net_port_80=18083      this node listens on 18083 where the firmware asks for 80.
@@ -36,7 +36,7 @@ uint16_t net_node_port(uint16_t port);
 int net_node_off(void);
 // IPv4 address of a host name through the PC's resolver, network byte order; 0 = not found.
 // While it waits the whole node waits, as the board's main loop does. For a name server that does not
-// answer that is one second per name server, twice that where resolv.conf names a search domain
+// answer that is one second per name server, once more for each search domain resolv.conf names
 // (RES_OPTIONS "timeout:1 attempts:1", set here unless the user set one).
 uint32_t net_node_lookup(const char *host);
 #ifdef __cplusplus

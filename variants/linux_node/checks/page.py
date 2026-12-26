@@ -11,7 +11,7 @@ import unittest
 
 import softnode
 
-READY = "[BOOT];ready"  # the firmware's line when setup() is through; the page answers from then on
+READY = "[BOOT];ready"  # the firmware's line when setup() is through; a new node opens its page a moment later
 PASSWORD = "proof-pw"
 
 
