@@ -95,11 +95,14 @@ class Runner(Mesh):
 
     def test_a_second_air_in_the_folder_is_refused_and_the_first_still_answers(self):
         self.air("node A\nnode B\nlink A B\n")
+        log = self.work / "air/air.log"
+        log.write_text("the first air's log\n", encoding="utf-8")  # no node is up: the air itself wrote no line yet
         second = subprocess.run(
             [Path(softnode.AIR) / "meshcom-air", "--mesh", "air.mesh", "--dir", "air", "--clock", "real",
              "--until", "1000"], capture_output=True, text=True, timeout=60, cwd=self.work)
         self.assertEqual(second.returncode, 2, second.stderr)
         self.assertIn("air: air: another air runs in this folder", second.stderr)
+        self.assertEqual(log.read_text(encoding="utf-8"), "the first air's log\n")
         # Asked from self.work as a node does: the whole path of the socket may be too long for a socket.
         asked = subprocess.run(
             [sys.executable, "-c", "import socket; socket.socket(socket.AF_UNIX).connect('air/A.radio')"],
