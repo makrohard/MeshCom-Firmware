@@ -163,6 +163,15 @@ static int clock_scene() {
     return 0;
 }
 
+// Writes into <folder>/got the node times of three readings. With --wrote=1 the radio part has written to
+// its socket before the first one.
+static int readings_scene() {
+    if (port_conf_int("wrote", 0)) port_clock_radio_wrote();
+    std::ofstream got(std::filesystem::path(port_dir()) / "got");
+    for (int i = 0; i < 3; i++) got << port_now_us() << " ";
+    return 0;
+}
+
 // --err_full=1: the node's error output becomes a pipe that is full and that nobody reads.
 static void fill_stderr() {
     int ends[2];
@@ -243,7 +252,8 @@ static int shutdown_scene() {
 
 // The node of a check: spin = one task never waits; turns = two tasks only hand the baton to each other;
 // sleep = every task sleeps. It ends with 0 after --for_s real seconds, unless the guard ends it before.
-// console = console_scene(), restart = restart_scene(), clock = clock_scene(), pipe = pipe_scene(),
+// console = console_scene(), restart = restart_scene(), clock = clock_scene(), readings = readings_scene(),
+// pipe = pipe_scene(),
 // tasks = tasks_scene(), shutdown = shutdown_scene().
 // known = the node names its options as the real node's main() does, with a short list, and ends with 0.
 static int scene(int argc, char **argv) {
@@ -257,6 +267,7 @@ static int scene(int argc, char **argv) {
     if (name == "console") _exit(console_scene());
     if (name == "restart") _exit(restart_scene());
     if (name == "clock") _exit(clock_scene());
+    if (name == "readings") _exit(readings_scene());
     if (name == "pipe") _exit(pipe_scene());
     if (port_conf_int("err_full", 0)) fill_stderr();
     if (name == "tasks") _exit(tasks_scene());
@@ -520,6 +531,27 @@ static void test_a_sleep_that_ends_at_the_airs_free_time_is_asked() {
     TEST_ASSERT_EQUAL_STRING("", before.c_str());
 }
 
+// A reading moves the node's clock by 1 us. The air's first line gives the free time 1002; its answers
+// to a WAIT give none, so after the first WAIT every reading asks.
+static void test_a_reading_that_reaches_the_airs_free_time_asks_the_air() {
+    std::string asked;
+    TEST_ASSERT_EQUAL(0, node_with_air("read1", {"--scene=readings"}, -1, "1000 1002", &asked));
+    TEST_ASSERT_EQUAL_STRING("1 2 3 ", file_of("read1", "got").c_str());
+    TEST_ASSERT_EQUAL_STRING("1002 1003 ", asked.c_str());
+}
+
+static void test_after_a_radio_write_the_air_is_told_the_nodes_time_before_a_reading_moves_it() {
+    std::string asked;
+    TEST_ASSERT_EQUAL(0, node_with_air("read2", {"--scene=readings", "--wrote=1"}, -1, "1000 5000", &asked));
+    TEST_ASSERT_EQUAL_STRING("1000 1001 1002 1003 ", asked.c_str());
+}
+
+static void test_an_answer_to_a_radio_write_that_names_another_time_ends_the_node() {
+    TEST_ASSERT_EQUAL(69, node_with_air("read3", {"--scene=readings", "--wrote=1"}, -1, "1000 5000", nullptr, 1001));
+    std::string said = file_of("read3", "err");
+    TEST_ASSERT_NOT_NULL_MESSAGE(strstr(said.c_str(), "answer to a radio write"), said.c_str());
+}
+
 static void test_a_node_whose_air_is_not_there_ends_with_69_and_says_so() {
     TEST_ASSERT_EQUAL(69, node("noair", {"--scene=clock", "--clock=sim:unix:" + (g_dir / "none.air").string()}));
     std::string said = file_of("noair", "err");
@@ -623,6 +655,9 @@ int main(int argc, char **args) {
     RUN_TEST(test_with_an_air_clock_start_ms_moves_the_nodes_time_and_not_the_airs);
     RUN_TEST(test_with_clock_start_ms_the_airs_free_time_is_used_without_asking);
     RUN_TEST(test_a_sleep_that_ends_at_the_airs_free_time_is_asked);
+    RUN_TEST(test_a_reading_that_reaches_the_airs_free_time_asks_the_air);
+    RUN_TEST(test_after_a_radio_write_the_air_is_told_the_nodes_time_before_a_reading_moves_it);
+    RUN_TEST(test_an_answer_to_a_radio_write_that_names_another_time_ends_the_node);
     RUN_TEST(test_a_node_whose_air_is_not_there_ends_with_69_and_says_so);
     RUN_TEST(test_with_an_air_and_clock_start_ms_a_console_line_counts_in_the_airs_clock);
     RUN_TEST(test_an_answer_of_the_air_before_the_nodes_start_ends_the_node);

@@ -45,8 +45,8 @@ uint64_t port_air_us(void);
  * plus what the firmware set with settimeofday(). */
 int64_t port_wall_us(void);
 void port_wall_set_us(int64_t wall_us);
-/* Simulated time only: the coordinator (the simulated air). Called when every task of the node waits
- * and the clock has to move from now_us to want_us; it returns the time the node may be at (>= now_us;
+/* Simulated time only: the coordinator (the simulated air). Called when the clock has to move, by a
+ * wait of all tasks or a reading, from now_us to want_us; it returns the time the node may be at (>= now_us;
  * if earlier than want_us the node asks again from there). Without a coordinator simulated time runs freely.
  * --clock=sim:unix:<path> installs the WAIT/GO client of clock_client.cpp. */
 typedef uint64_t (*port_grant_fn)(uint64_t now_us, uint64_t want_us, void *ctx);

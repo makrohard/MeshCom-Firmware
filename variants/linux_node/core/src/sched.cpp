@@ -205,8 +205,7 @@ void port_clock_set_grant(port_grant_fn fn, void *ctx) {
 uint64_t port_now_us(void) {
     Lock lk(g_m);
     // A reading costs simulated time, so code that only watches the clock (while (millis() - t0 < n);) ends.
-    // The coordinator is not asked for it: it sees the sum at the node's next wait.
-    if (g_sim) g_sim_now += g_read_cost_us;
+    if (g_sim) advance_sim(g_sim_now + g_read_cost_us);
     return now_locked();
 }
 

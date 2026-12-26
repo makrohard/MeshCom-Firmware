@@ -47,7 +47,7 @@ uint64_t wait_until(uint64_t node_us) {
 uint64_t ask(uint64_t now_us, uint64_t want_us, void *) {
     if (g_radio_wrote) {
         g_radio_wrote = false;
-        wait_until(now_us);
+        if (wait_until(now_us) != now_us) lost("the air's answer to a radio write names another time");
     }
     return air_time(want_us) < g_free_us ? want_us : wait_until(want_us);
 }
