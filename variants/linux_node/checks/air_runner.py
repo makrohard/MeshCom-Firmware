@@ -115,6 +115,12 @@ class Runner(Mesh):
         self.assertIn("the air ended with exit code 2", said)
         self.assertIn("cannot write the log", (self.work / "mesh/run/air.err").read_text(encoding="utf-8"))
 
+    def test_a_run_folder_that_cannot_be_made_is_said_in_one_line(self):
+        (self.work / "a-file").write_text("", encoding="utf-8")
+        code, said = self.run_mesh(REAL2, folder="a-file/below")
+        self.assertEqual(code, 1, said)
+        self.assertRegex(said, r"\AFAIL .*a-file/below.*\n\Z")  # and no traceback
+
     def test_a_wrong_line_fails_the_run_and_names_file_and_line(self):
         wrong = (  # the good line, what stands there instead (its last line is the wrong one), who refuses it, how
             ("expect 2 air.log UP A", "expekt 2 air.log UP A", "air", "unknown word 'expekt'"),

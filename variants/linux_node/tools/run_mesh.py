@@ -32,10 +32,10 @@ socket holds only 107 characters, and so a long path of DIR does no harm. The no
 those of the file's node lines. A node must not end before the air; when the air has ended,
 a node that still runs is ended, and its exit code is not looked at.
 
---replay runs the mesh twice in the same folder (the first run is kept as DIR/first) and
-also fails when air.log or any node's output differs between the two runs. The second run is
-made in another time zone and on one core, and a node's output is X.out and X.err: the
-result of a mesh must depend on neither.
+--replay runs the mesh twice in the same folder (the first run is kept as DIR/first, in place
+of an older one) and also fails when air.log or any node's output differs between the two
+runs. The second run is made in another time zone and on one core, and a node's output is
+X.out and X.err: the result of a mesh must depend on neither.
 
 A mesh run stays off the real network, or its result would depend on it: a node that
 writes the line "[NET ]...network on" to X.err fails the run.
@@ -293,4 +293,7 @@ def main():
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    try:
+        sys.exit(main())
+    except OSError as error:  # a folder that cannot be made, a program that cannot be started
+        sys.exit(f"FAIL {error}")
