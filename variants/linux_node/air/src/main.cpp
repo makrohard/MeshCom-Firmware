@@ -11,9 +11,10 @@
 // over several seconds gives one line; for whoever waits for the run: it goes on); "air done"
 // = the run is over, the sockets close after this line.
 // Exit code: 0 = ran to --until (or, without --until, to a signal), 2 = bad call or mesh file,
-// a DIR that cannot be opened or that another air runs in, or a log, socket or port file that
-// could not be made, 3 = a node did not answer the clock, 4 = stopped by a signal before
-// --until, 5 = --clock sim: something reached a node before the free time the air had promised it.
+// a DIR that cannot be opened or that another air runs in, a socket that could not be made, or
+// a log or port file that could not be written, 3 = a node did not answer the clock, 4 = stopped
+// by a signal before --until, 5 = --clock sim: something reached a node before the free time
+// the air had promised it.
 //
 // --clock real: the PC's clock runs the air. For a user's node, a bridge, an emulator.
 // --clock sim:  the air keeps one virtual time and every node's clock follows it, so the
