@@ -29,6 +29,8 @@ MeshCom that uses one more name fails the build with that name; the answer is on
   watchdog would restart it, here the hang guard ends the node with exit 70 after 60 s (`--hang_s`, real
   clock only). MeshCom's own tasks all wait.
 - Critical sections and `vTaskSuspendAll` do nothing: with one task running at a time nothing can get in.
+- A mutex has no owner and no priority inheritance: any task can give it, and the task that holds it is
+  not moved ahead while a task of higher priority waits for it.
 - With the simulated clock, time moves only when all tasks wait; a clock reading costs 1 us, a `loop()` pass
   `loop_step_us` (1000). Cost: none for a user (`--clock=real` is the PC's clock).
 - Deep sleep: the node waits for the timer and starts again; without a timer it ends (exit 0). Light sleep:
@@ -61,7 +63,8 @@ MeshCom that uses one more name fails the build with that name; the answer is on
 - `xTaskGetHandle(name)`: NULL. `uxTaskGetStackHighWaterMark`: always 8192 (Linux grows task stacks itself).
 - `setTxBufferSize`: 0, there is no driver buffer; console writes go out at once. A console pipe that is
   full because nobody reads it (`meshcom-node | less`) makes the node wait, and the hang guard ends it
-  with exit 70 after `--hang_s`. A closed pipe or a full serial line drops the output.
+  with exit 70 after `--hang_s`. With the simulated clock there is no hang guard: the node waits until
+  somebody reads. A closed pipe or a full serial line drops the output.
 
 ## Bends for a PC compiler (no cost to a user)
 - `char` is unsigned as on the ESP32 (`-funsigned-char`); `unix` is freed for MeshCom's variable of that name;

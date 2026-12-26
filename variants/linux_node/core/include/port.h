@@ -41,7 +41,7 @@ int port_clock_is_sim(void);
  * when the node has one (--clock=sim:unix:), else it is the same number. */
 uint64_t port_peek_us(void);
 uint64_t port_air_us(void);
-/* Seconds since 1970 as the node sees them: the PC's time (real) or --epoch + node time (sim),
+/* Microseconds since 1970 as the node sees them: the PC's time (real) or --epoch + node time (sim),
  * plus what the firmware set with settimeofday(). */
 int64_t port_wall_us(void);
 void port_wall_set_us(int64_t wall_us);
@@ -70,7 +70,7 @@ PortTask *port_task_self(void);
 const char *port_task_name(PortTask *task);
 int port_task_count(void);
 void port_sleep_us(uint64_t us);            /* the calling task waits this long, others run */
-void port_yield(void);                      /* others that are ready run first */
+void port_yield(void);                      /* ready tasks of the same or a higher priority run first */
 PortWait *port_wait_new(void);
 void port_wait_free(PortWait *w);
 void port_wait(PortWait *w, uint64_t timeout_us);  /* until port_wake_one() or the time is over */
