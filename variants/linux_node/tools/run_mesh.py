@@ -63,6 +63,7 @@ NETWORK_ON = "[NET ]...network on"  # a node's word that it uses the PC's networ
 # First words of the runner's lines in a mesh file; the air skips these lines (kRunnerWords, air/src/layout.cpp).
 WORDS = ("until", "run", "args", "input", "expect")
 TIMED = re.compile(r"@[0-9]+")  # first word of an input line that has a time
+COUNT = re.compile(r"[0-9]+\+?")  # first word of an expect line
 
 
 class BadFile(Exception):
@@ -77,7 +78,7 @@ def read_test(path):
             if not raw.strip() or raw.split()[0] not in WORDS:
                 continue  # empty, or a line of the air
             try:
-                words = shlex.split(raw)
+                words = raw.split() if raw.split()[0] == "input" else shlex.split(raw)  # a console line as it is
                 key, rest = words[0], words[1:]
                 if key in ("until", "run") and test[key] is not None:
                     raise BadFile(f"{path}: line {number}: a second '{key}' line")
@@ -96,7 +97,7 @@ def read_test(path):
                             raise ValueError
                         line = rest[1] + " " + line.split(None, 1)[1]  # the node wants one blank after the time
                     test["input"].setdefault(rest[0], []).append(line)
-                elif key == "expect" and len(rest) >= 3:
+                elif key == "expect" and len(rest) >= 3 and COUNT.fullmatch(rest[0]):
                     at_least = rest[0].endswith("+")
                     test["expect"].append((int(rest[0].rstrip("+")), at_least, rest[1], rest[2:]))
                 else:

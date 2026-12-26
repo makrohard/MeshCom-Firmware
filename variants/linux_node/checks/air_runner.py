@@ -125,6 +125,8 @@ class Runner(Mesh):
             ("until 300000", "until 0", "runner", "not understood"),
             ("input A --setinfo on", "input A @soon --setinfo on", "runner", "not understood"),
             ("input A --setinfo on", "input A @60000", "runner", "not understood"),
+            ("expect 2 air.log UP A", "expect -2 air.log UP A", "runner", "not understood"),
+            ("expect 2 air.log UP A", "expect 2++ air.log UP A", "runner", "not understood"),
             ("until 300000", "until 300000\nuntil 5", "runner", "a second 'until' line"),
             ("args A --seed={seed}01", "args A --seed={seed}01\nrun true", "runner", "a second 'run' line"),
         )
@@ -142,6 +144,15 @@ class Runner(Mesh):
         self.assertNotEqual(code, 2, said)
         self.assertNotIn("not understood", said)
         self.assertIn("\n@1000 --setinfo on\n", (self.work / "mesh/run/A.in").read_text(encoding="utf-8"))
+
+    def test_an_input_line_reaches_the_nodes_input_as_written(self):
+        # No shell reads a console line: one quote alone is no mistake, and blanks inside stay.
+        line = "::don't \"wait\"  now"
+        text = changed("input A --setinfo on\n", f"input A --setinfo on\ninput A {line}\n")
+        code, said = self.run_mesh(changed("until 300000", "until 20000", text))
+        self.assertNotEqual(code, 2, said)
+        self.assertNotIn("not understood", said)
+        self.assertIn(f"\n{line}\n", (self.work / "mesh/run/A.in").read_text(encoding="utf-8"))
 
     def test_a_removed_link_fails_the_expect_lines(self):
         code, said = self.run_mesh(changed("link A B rssi=-90 snr=8\n", ""))
