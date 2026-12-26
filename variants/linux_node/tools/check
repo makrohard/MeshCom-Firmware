@@ -3,12 +3,13 @@
 
   variants/linux_node/tools/check quick|full [--work DIR] [--firmware REPO] [--bridge BINARY] [--lhpc CHECKOUT]
 
-quick, on every commit: this repository holds only new paths of MeshCom's tree; its platformio.ini adds
-only environments of its own; the size ceilings; no part but the core reads the PC's clock or random
-source; the node's list of options names what the parts read; node, air and unit checks build in
-MeshCom's own way; the framework files the node copies carry the patches of MeshCom's board builds; the
-proofs on the built node (the replay of two meshes and every checks/*.py); and at the end MeshCom's
-checkout is unchanged but for our paths.
+quick, on every commit: this repository holds only new paths of MeshCom's tree (beside them MeshCom's
+own files, as they are at the pin, are no fault); its platformio.ini adds only environments of its own;
+the size ceilings; no part but the core reads the PC's clock or random source; the node's list of
+options names what the parts read; node, air and unit checks build in MeshCom's own way; the framework
+files the node copies carry the patches of MeshCom's board builds; the proofs on the built node (the
+replay of two meshes and every checks/*.py); and at the end MeshCom's checkout is unchanged but for our
+paths.
 full, on every move of the pin: quick, then one of MeshCom's own board environments still builds with
 our folder in its tree, and the proofs of the radio part run the node against the real bridge BINARY and
 against simulated LoRaHAM daemons from a loraham-pi-control CHECKOUT (`full` fails without either).
@@ -20,6 +21,7 @@ changes nothing in the clone but our own paths, and fails on any change it finds
 its usual folder; PLATFORMIO_CORE_DIR=<empty folder> proves a build from nothing.
 """
 import argparse
+import filecmp
 import os
 import re
 import shutil
@@ -66,9 +68,13 @@ def git(repo, *args):
     return subprocess.run(["git", "-C", str(repo), *args], check=True, capture_output=True, text=True).stdout
 
 
-def our_files(repo):
-    """Tracked and new files of our repository (not the ignored ones), as paths from its top."""
-    return git(repo, "ls-files", "-co", "--exclude-standard").splitlines()
+def our_files(repo, firmware):
+    """Tracked and new files of our repository (not the ignored ones), as paths from its top. In a checkout
+    of MeshCom that holds our two places its files lie beside them: outside our places a file that is the
+    same as in `firmware`, MeshCom at the pin, is not ours."""
+    names = git(repo, "ls-files", "-co", "--exclude-standard").splitlines()
+    return [name for name in names if name.startswith(OURS) or not (firmware / name).is_file()
+            or not filecmp.cmp(repo / name, firmware / name, shallow=False)]
 
 
 def foreign_paths(files):
@@ -226,7 +232,7 @@ def main():
     if failure := their_tree(firmware, args.firmware or address, pin):
         sys.exit(f"check: {failure}")
     run = Run(work)
-    files = our_files(REPO)
+    files = our_files(REPO, firmware)
     print(f"ours {git(REPO, 'rev-parse', '--short', 'HEAD').strip()}"
           f"{' + uncommitted changes' if git(REPO, 'status', '--porcelain') else ''}, MeshCom at {pin[:8]}")
 

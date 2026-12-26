@@ -191,6 +191,19 @@ class TheirCheckout(unittest.TestCase):
             self.assertFalse((self.repo / "test/test_softnode_old").exists())
             self.assertTrue((self.repo / "platformio.ini").exists())
 
+    def test_in_a_checkout_of_meshcom_its_files_are_ours_only_where_they_differ(self):
+        # The published form: MeshCom's files and our two places in one checkout.
+        with tempfile.TemporaryDirectory() as work:
+            joined = Path(work) / "joined"
+            subprocess.run(["git", "clone", "--quiet", str(self.repo), str(joined)], check=True)
+            (joined / "variants/linux_node").mkdir(parents=True)
+            (joined / "variants/linux_node/PIN").write_text("x\n")
+            self.assertEqual(check.our_files(joined, self.repo), ["variants/linux_node/PIN"])
+            (joined / "platformio.ini").write_text("[platformio]\n# a line of the user's\n")
+            (joined / "new.txt").write_text("x\n")
+            self.assertEqual(sorted(check.foreign_paths(check.our_files(joined, self.repo))),
+                             ["new.txt", "platformio.ini"])
+
     def commit(self, message):
         self.git("add", ".")
         self.git("-c", "user.name=t", "-c", "user.email=t@t", "commit", "--quiet", "-m", message)
