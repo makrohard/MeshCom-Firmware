@@ -730,9 +730,10 @@ static void test_a_name_with_a_blank_or_a_number_sign_is_no_name() {
 int main(int argc, char **args) {
     for (int i = 1; i < argc; i++)
         if (!strncmp(args[i], "--scene=", 8)) return scene(argc, args);
-    std::filesystem::path dir = g_dir = std::filesystem::temp_directory_path() / "test_softnode_core";
-    std::filesystem::remove_all(dir);
-    std::filesystem::create_directories(dir);
+    // A folder of this run alone: two runs at once with one TMPDIR do not empty each other's.
+    std::string made = (std::filesystem::temp_directory_path() / "test_softnode_core-XXXXXX").string();
+    if (!mkdtemp(made.data())) return perror(made.c_str()), 1;
+    std::filesystem::path dir = g_dir = made;
     if (FILE *f = fopen((dir / "node.conf").c_str(), "w")) {
         fputs("# a comment\nboth=file\nonly_file=file\nnumber=7\n", f);
         fclose(f);
