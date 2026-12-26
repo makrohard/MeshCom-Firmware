@@ -188,7 +188,8 @@ def run_once(test, air, run_dir, names, limit_s):
 
 
 def _read_line(proc, limit_s):
-    """First stdout line of proc, '' if it ends or says nothing within limit_s."""
+    """First stdout line of proc, '' if it ends or says nothing within limit_s. The air writes each line whole:
+    one printf, one fflush. A program in its place that stops in the middle of a line is waited for without limit."""
     if select.select([proc.stdout], [], [], limit_s)[0]:
         return proc.stdout.readline().decode("utf-8", "replace")
     return ""
