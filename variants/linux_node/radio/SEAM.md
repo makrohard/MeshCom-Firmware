@@ -31,7 +31,11 @@ delay are made by the air, not by the transport.
 - The air's clock rule (top of air/src/main.cpp): after the node wrote to the radio socket it tells
   the air's clock before its own time moves. The glue calls `send()` itself, so the program is also linked
   with `-Wl,--wrap=send`: after each write on the glue's socket ours calls the core's
-  `port_clock_radio_wrote()`. Every other send() passes through untouched.
+  `port_clock_radio_wrote()`. Every other send() passes through untouched. Ours knows the glue's socket by
+  its number, from the glue's newest connect. The glue closes it without telling: until it connects again,
+  a write that succeeds on another socket with that number is taken for a radio write, and the clock is
+  told. With the network off (the default on simulated time) an internet socket the node asks for is a Unix
+  socket that nothing connects.
 - Their weak `externalRadioNetworkReady()` (means Wi-Fi) is answered by ours: always true.
 - Their send() has no MSG_NOSIGNAL (lwIP needs none): the core ignores SIGPIPE for every part (`core/include/port.h`).
 
@@ -65,7 +69,7 @@ write (or the write itself behind a weak function) would remove the wrap of send
 ## Proof
 `test/test_softnode_radio` (unit check, no node): the forms of `radio=` that are taken and refused, the password
 file's rule, that only the glue's connection goes to the bridge, and that the air's clock is told after a write
-to the air and after no other.
+to the air and not after a write to another socket that is open beside it.
 
 `checks/radio.py`, all on the built node, no radio used:
 - always (`tools/check quick`): a `radio=` value of the wrong form ends the node with 64, a missing Unix
