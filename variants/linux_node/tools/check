@@ -47,7 +47,8 @@ OUR_SECTIONS = r"env:(linux_\w+|native_softnode)"
 LOCK = "softnode-check.lock"  # in DIR: marks the folder as the check's own, locked while a check runs
 # Rule of port.h: time and randomness of a node come from the core alone.
 NODE_PARTS_OUTSIDE_CORE = ("net", "store", "radio")
-PC_CLOCK_OR_RANDOM = r"clock_gettime|std::chrono|random_device|getrandom|urandom|arc4random"
+PC_CLOCK_OR_RANDOM = (r"clock_gettime|timespec_get|std::chrono|random_device|getrandom|urandom|arc4random"
+                      r"|\brandom\(\)")  # the C library's random(); Arduino's takes a number and is the core's
 # The node's options are one list, in core/src/main.cpp. A part reads an option by its name in quotes.
 # The lines that name port_conf without one, and the listed name two of them stand for. port_init() takes
 # the folder itself.

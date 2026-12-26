@@ -336,6 +336,10 @@ class ClockAndRandom(unittest.TestCase):
             self.assertEqual(check.clock_faults(folder), [])
             (folder / "store/bad.cpp").write_text("int a;\nint fd = open(\"/dev/urandom\", 0);\n")
             self.assertEqual(check.clock_faults(folder), ['store/bad.cpp:2: int fd = open("/dev/urandom", 0);'])
+            (folder / "radio/bad.cpp").write_text("timespec_get(&now, TIME_UTC);\nlong a = random();\n"
+                                                  "long b = random(10);\nlong c = my_random();\n")
+            self.assertEqual(check.clock_faults(folder)[1:], ["radio/bad.cpp:1: timespec_get(&now, TIME_UTC);",
+                                                              "radio/bad.cpp:2: long a = random();"])
 
 
 class Options(unittest.TestCase):
