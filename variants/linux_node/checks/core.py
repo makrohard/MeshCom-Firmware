@@ -34,6 +34,15 @@ class Folder(softnode.Case):
         self.assertIn(f"node: cannot read {self.work}/node/node.conf: Permission denied",
                       (self.work / "node.err").read_text())
 
+    def test_a_settings_file_that_opens_and_cannot_be_read_ends_the_start_with_its_name(self):
+        # A folder in the file's place opens, and its first read fails. That counted as an empty file:
+        # the node ran with default settings, silently. The argument is there for the node before the fix.
+        (self.work / "node/node.conf").mkdir(parents=True)
+        node = self.start("node", "--net_off=1")
+        self.assertEqual(node.wait(timeout=30), 64)
+        self.assertIn(f"node: cannot read {self.work}/node/node.conf: Is a directory",
+                      (self.work / "node.err").read_text())
+
     def test_a_hardware_address_that_cannot_be_kept_ends_the_node(self):
         # The write was not looked at: the node ran, and its next start had another address, which the
         # mesh takes for another board. Control: in a folder it can write the node keeps six bytes.

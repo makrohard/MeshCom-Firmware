@@ -89,15 +89,15 @@ void port_init(int argc, char **argv) {
         fprintf(stderr, "node: %s is in use by another node (or cannot be written)\n", g_dir.c_str());
         exit(73);
     }
-    if (FILE *f = fopen((g_dir + "/node.conf").c_str(), "r")) {
-        char line[1024];
-        while (fgets(line, sizeof line, f)) {
-            std::string s(line);
-            s.erase(s.find_last_not_of(" \t\r\n") + 1);
-            if (!s.empty() && s[0] != '#') set_pair(s, false);
-        }
-        fclose(f);
-    } else if (errno != ENOENT) usage(("cannot read " + g_dir + "/node.conf: " + strerror(errno)).c_str());
+    FILE *f = fopen((g_dir + "/node.conf").c_str(), "r");
+    char line[1024];
+    while (f && fgets(line, sizeof line, f)) {
+        std::string s(line);
+        s.erase(s.find_last_not_of(" \t\r\n") + 1);
+        if (!s.empty() && s[0] != '#') set_pair(s, false);
+    }
+    if (f ? ferror(f) : errno != ENOENT) usage(("cannot read " + g_dir + "/node.conf: " + strerror(errno)).c_str());
+    if (f) fclose(f);
 
     std::string clock = port_conf("clock", "real");
     bool sim = clock.rfind("sim", 0) == 0;
