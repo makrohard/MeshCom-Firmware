@@ -163,7 +163,9 @@ def their_tree(firmware, address, pin):
         address = Path(address).resolve()  # a local path, to mean the same from inside the clone
 
     def failed(verb, *words, where=("-C", str(firmware))):
-        done = subprocess.run(["git", *where, verb, *words], capture_output=True, text=True, check=False)
+        # Not close_fds: git holds the lock of claimed() too, and keeps it when the check is ended before git.
+        done = subprocess.run(["git", *where, verb, *words], capture_output=True, text=True, check=False,
+                              close_fds=False)
         reason = (done.stderr.strip().splitlines() or ["git said nothing"])[0]
         return done.returncode != 0 and (f"cannot get MeshCom at {pin} from {address} into {firmware}: "
                                          f"git {verb}: {reason}")
@@ -186,6 +188,7 @@ def claimed(work):
         sys.exit(f"check: {work} is not a work folder of this check (it holds files, but no {LOCK}): "
                  "give --work an empty folder or a new name")
     lock = open(work / LOCK, "w")
+    os.set_inheritable(lock.fileno(), True)  # for the git calls of their_tree(), see there
     try:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
     except BlockingIOError:

@@ -347,6 +347,24 @@ class TheirCheckout(unittest.TestCase):
             self.assertRegex(done.stderr, r"\Acheck: cannot get MeshCom at [0-9a-f]{40} from .*: git clone: .+\n\Z")
             self.assertEqual(os.listdir(work), ["softnode-check.lock"])
 
+    def test_a_git_call_that_goes_on_after_the_check_keeps_the_folder_locked(self):
+        with tempfile.TemporaryDirectory() as folder:
+            work, stand_in, pids = Path(folder) / "work", Path(folder) / "git", Path(folder) / "pids"
+            work.mkdir()
+            check.claimed(work).close()
+            lock = check.claimed(work)  # control: a check that ended leaves the folder free
+            stand_in.write_text(f"#!/bin/sh\nsleep 60 >/dev/null 2>&1 &\necho $! >> {pids}\n")  # goes on writing
+            stand_in.chmod(0o755)
+            with unittest.mock.patch.dict(os.environ, {"PATH": f"{folder}:{os.environ['PATH']}"}):
+                self.assertIsNone(check.their_tree(work / "firmware", self.repo, "0" * 40))
+            try:
+                lock.close()
+                with self.assertRaisesRegex(SystemExit, "another check runs"):
+                    check.claimed(work)
+            finally:
+                for pid in pids.read_text().split():
+                    os.kill(int(pid), signal.SIGKILL)
+
     def test_a_folder_that_is_not_the_checks_own_or_has_a_check_running_is_refused_unchanged(self):
         def started(work):
             done = subprocess.run([sys.executable, TOOLS / "check", "quick", "--work", work, "--firmware",
