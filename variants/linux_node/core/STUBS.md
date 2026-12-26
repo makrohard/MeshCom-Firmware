@@ -71,8 +71,8 @@ MeshCom that uses one more name fails the build with that name; the answer is on
 - `char` is unsigned as on the ESP32 (`-funsigned-char`); `unix` is freed for MeshCom's variable of that name;
   `std::__cxx11::string` (esp32_main.cpp:2925) gets its GCC 8 place back; `sniprintf` is `snprintf`.
 - One fetched library, SparkFun's u-blox GNSS, is written for newlib's `strchr()` and needs `-fpermissive`
-  against glibc's (`build.py`). The node is built with `-O2` as every board build is: MeshCom's sensor code
-  names variables of sensors a board leaves out in branches that only the optimiser removes, so without it
-  the node does not link (`platformio.ini`).
+  against glibc's (`build.py`). The node is built optimised (`-O2`), as every board build is optimised too:
+  MeshCom's sensor code names variables of sensors a board leaves out in branches that only the optimiser
+  removes, so without it the node does not link (`platformio.ini`).
 - `long` and pointers are 64 bit here, 32 bit on the board: what that costs is the restart before the clock wrap,
   above.
