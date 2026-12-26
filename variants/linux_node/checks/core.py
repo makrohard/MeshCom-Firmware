@@ -46,13 +46,24 @@ class Folder(softnode.Case):
     def test_a_hardware_address_that_cannot_be_kept_ends_the_node(self):
         # The write was not looked at: the node ran, and its next start had another address, which the
         # mesh takes for another board. Control: in a folder it can write the node keeps six bytes.
-        (self.work / "node/mac").mkdir(parents=True)
+        # The link points into a folder that is not there: no address to read, and none can be made.
+        (self.work / "node").mkdir()
+        (self.work / "node/mac").symlink_to("gone/mac")
         node = self.start("node", "--net_off=1")
         self.assertEqual(node.wait(timeout=30), 73)
-        self.assertIn(f"node: cannot write {self.work}/node/mac: Is a directory", (self.work / "node.err").read_text())
+        self.assertIn(f"node: cannot write {self.work}/node/mac: No such file", (self.work / "node.err").read_text())
         self.start("kept", "--net_off=1")
         self.assertTrue(self.wait_line("kept.out", READY, 30))
         self.assertEqual(len((self.work / "kept/mac").read_bytes()), 6)
+
+    def test_a_hardware_address_that_cannot_be_read_ends_the_node(self):
+        # It counted as "there is none": the node made a new address over the old one, and the mesh took
+        # it for another board. Here a folder is in the file's place.
+        (self.work / "node/mac").mkdir(parents=True)
+        node = self.start("node", "--net_off=1")
+        self.assertEqual(node.wait(timeout=30), 73)
+        self.assertIn(f"node: {self.work}/node/mac: no hardware address can be read",
+                      (self.work / "node.err").read_text())
 
     def test_a_folder_takes_one_node(self):
         first = self.start("first", "--net_off=1", folder="node")

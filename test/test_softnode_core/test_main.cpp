@@ -172,6 +172,16 @@ static int readings_scene() {
     return 0;
 }
 
+// Writes the hardware address the firmware gets into <folder>/got, as 12 hex digits.
+static int mac_scene() {
+    uint8_t mac[6];
+    esp_read_mac(mac, ESP_MAC_WIFI_STA);
+    char hex[13];
+    snprintf(hex, sizeof hex, "%02x%02x%02x%02x%02x%02x", mac[0], mac[1], mac[2], mac[3], mac[4], mac[5]);
+    std::ofstream(std::filesystem::path(port_dir()) / "got") << hex;
+    return 0;
+}
+
 // --err_full=1: the node's error output becomes a pipe that is full and that nobody reads.
 static void fill_stderr() {
     int ends[2];
@@ -278,7 +288,7 @@ static int shutdown_scene() {
 // The node of a check: spin = one task never waits; turns = two tasks only hand the baton to each other;
 // sleep = every task sleeps. It ends with 0 after --for_s real seconds, unless the guard ends it before.
 // console = console_scene(), restart = restart_scene(), clock = clock_scene(), readings = readings_scene(),
-// pipe = pipe_scene(),
+// mac = mac_scene(), pipe = pipe_scene(),
 // tasks = tasks_scene(), delete = delete_scene(), shutdown = shutdown_scene().
 // known = the node names its options as the real node's main() does, with a short list, and ends with 0.
 static int scene(int argc, char **argv) {
@@ -293,6 +303,7 @@ static int scene(int argc, char **argv) {
     if (name == "restart") _exit(restart_scene());
     if (name == "clock") _exit(clock_scene());
     if (name == "readings") _exit(readings_scene());
+    if (name == "mac") _exit(mac_scene());
     if (name == "pipe") _exit(pipe_scene());
     if (port_conf_int("err_full", 0)) fill_stderr();
     if (name == "tasks") _exit(tasks_scene());
@@ -629,6 +640,46 @@ static void assert_start_ends_naming(const char *folder, const char *option, con
     TEST_ASSERT_NOT_NULL_MESSAGE(strstr(said.c_str(), named), said.c_str());
 }
 
+// ---- the hardware address in <folder>/mac (core/src/instance.cpp port_mac()) ------------------------
+static void put_mac(const std::string &folder, const std::string &bytes) {
+    std::filesystem::create_directories(g_dir / folder);
+    std::ofstream(g_dir / folder / "mac", std::ios::binary) << bytes;
+}
+
+static void test_a_kept_hardware_address_stays_whatever_the_seed() {
+    TEST_ASSERT_EQUAL(0, node("mac1", {"--scene=mac", "--clock=sim"}));
+    std::string first = file_of("mac1", "got");
+    TEST_ASSERT_EQUAL(12, first.size());
+    TEST_ASSERT_EQUAL(0, node("mac1", {"--scene=mac", "--clock=sim", "--seed=7"}));
+    TEST_ASSERT_EQUAL_STRING(first.c_str(), file_of("mac1", "got").c_str());
+    // Control: the seed does make the address, where none is kept.
+    TEST_ASSERT_EQUAL(0, node("mac2", {"--scene=mac", "--clock=sim", "--seed=7"}));
+    TEST_ASSERT_TRUE(first != file_of("mac2", "got"));
+}
+
+static void test_an_empty_address_file_gets_an_address() {  // what a first start that was cut off can leave
+    put_mac("mac3", "");
+    TEST_ASSERT_EQUAL(0, node("mac3", {"--scene=mac", "--clock=sim"}));
+    TEST_ASSERT_EQUAL(6, file_of("mac3", "mac").size());
+}
+
+static void assert_the_address_file_ends_the_node_and_stays(const std::string &bytes) {
+    std::string folder = "mac-" + bytes;
+    put_mac(folder, bytes);
+    TEST_ASSERT_EQUAL(73, node(folder.c_str(), {"--scene=mac", "--clock=sim"}));
+    TEST_ASSERT_EQUAL_STRING(bytes.c_str(), file_of(folder.c_str(), "mac").c_str());
+    std::string said = file_of(folder.c_str(), "err");
+    TEST_ASSERT_NOT_NULL_MESSAGE(strstr(said.c_str(), "no hardware address can be read"), said.c_str());
+}
+
+static void test_an_address_file_of_fewer_than_6_bytes_ends_the_node_and_stays_as_it_is() {
+    assert_the_address_file_ends_the_node_and_stays("abc");
+}
+
+static void test_an_address_file_of_more_than_6_bytes_ends_the_node_and_stays_as_it_is() {
+    assert_the_address_file_ends_the_node_and_stays("abcdefg");
+}
+
 static void test_a_loop_step_below_zero_ends_the_start() {
     assert_start_ends_naming("num1", "--loop_step_us=-5", "--loop_step_us: 0 or more");
 }
@@ -723,6 +774,10 @@ int main(int argc, char **args) {
     RUN_TEST(test_with_an_air_and_clock_start_ms_a_console_line_counts_in_the_airs_clock);
     RUN_TEST(test_an_answer_of_the_air_before_the_nodes_start_ends_the_node);
     RUN_TEST(test_a_clock_start_ms_below_zero_is_refused);
+    RUN_TEST(test_a_kept_hardware_address_stays_whatever_the_seed);
+    RUN_TEST(test_an_empty_address_file_gets_an_address);
+    RUN_TEST(test_an_address_file_of_fewer_than_6_bytes_ends_the_node_and_stays_as_it_is);
+    RUN_TEST(test_an_address_file_of_more_than_6_bytes_ends_the_node_and_stays_as_it_is);
     RUN_TEST(test_a_loop_step_below_zero_ends_the_start);
     RUN_TEST(test_a_number_too_large_to_hold_ends_the_start);
     RUN_TEST(test_an_argument_of_no_listed_name_ends_the_start_with_the_name);

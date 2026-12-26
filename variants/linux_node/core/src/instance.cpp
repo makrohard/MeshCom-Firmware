@@ -150,10 +150,15 @@ void port_random_bytes(void *buf, size_t len) {
 
 void port_mac(uint8_t mac[6]) {
     std::string path = g_dir + "/mac";
-    if (FILE *f = fopen(path.c_str(), "rb")) {
-        size_t n = fread(mac, 1, 6, f);
-        fclose(f);
-        if (n == 6) return;
+    uint8_t kept[7];  // one byte more than an address has: a longer file is none
+    int fd = open(path.c_str(), O_RDONLY | O_CLOEXEC);
+    // No file, or an empty one (a first start that was cut off before the sync): the node makes its address.
+    ssize_t n = fd >= 0 ? read(fd, kept, sizeof kept) : errno == ENOENT ? 0 : -1;
+    if (fd >= 0) close(fd);
+    if (n == 6) return (void)memcpy(mac, kept, 6);
+    if (n != 0) {
+        fprintf(stderr, "node: %s: no hardware address can be read from it\n", path.c_str());
+        exit(73);
     }
     // Made from the seed directly, not drawn from the node's random numbers: a run with a fresh folder
     // and a run with a kept one see the same numbers.
