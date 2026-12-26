@@ -30,6 +30,7 @@ struct Entry {
 struct PortNvsSpace {
     std::map<std::string, Entry> keys;   // sorted, so a file is the same in every run
     bool changed = false;                // differs from its file
+    int writers = 0;                     // objects that have it open to write
 };
 
 typedef std::map<std::string, PortNvsSpace> Store;
@@ -296,11 +297,14 @@ bool Preferences::begin(const char *name, bool readOnly, const char *) {
     space_ = &it->second;
     name_ = it->first.c_str();
     readOnly_ = readOnly;
+    if (!readOnly) space_->writers++;
     return true;
 }
 
 void Preferences::end() {
-    if (space_ && space_->changed) save(name_, *space_);
+    if (space_ && !readOnly_) space_->writers--;
+    // While an object has the namespace open to write, its puts may be half done: no other object's end() saves them.
+    if (space_ && !space_->writers && space_->changed) save(name_, *space_);
     space_ = nullptr;
 }
 

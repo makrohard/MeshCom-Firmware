@@ -21,7 +21,8 @@ A person or LHPC can read and write these files while the node is stopped.
 ## Safe against a power cut
 - A namespace reaches the disk at `end()`, whole: new file `<namespace>.txt.tmp`, sync, rename over the old
   file, sync of the folder. After a cut the folder holds the old file or the new one, complete. All puts
-  between a `begin()` and its `end()` arrive together or not at all.
+  between a `begin()` and its `end()` arrive together or not at all: while an object has the namespace open
+  to write, the `end()` of another object saves nothing; the last writer's `end()` saves.
 - Nothing is written when nothing changed (a put of the value that is already there changes nothing).
 - A leftover `.tmp` of a cut save is removed at the next start.
 - All files are read and checked at the first use. A file that does not read as written (cut off, unknown
@@ -29,7 +30,7 @@ A person or LHPC can read and write these files while the node is stopped.
   and a message that names file and line; nothing is overwritten. A settings folder that cannot be listed
   (a failing disk) stops it in the same way. Starting with factory settings instead would put a node
   without its callsign on the air and destroy the rest of the file at the next save.
-- A failed save (disk full) is logged; the values stay in memory and the next `end()` tries again.
+- A failed save (disk full) is logged; the values stay in memory and the next `end()` that saves tries again.
 
 ## Like the board, and where not
 - Like NVS: namespace and key names have 1 to 15 characters; a read-only `begin()` of a namespace that does

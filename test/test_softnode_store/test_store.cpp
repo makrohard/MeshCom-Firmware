@@ -148,6 +148,18 @@ static int putGenAndLosePower(uint32_t gen) {
     putGen(p, gen);
     _exit(0);   // the power goes before end()
 }
+// One object puts generation `gen` and another object opens and closes the namespace meanwhile. Then the
+// power goes (`cut`), or the first object ends too.
+static int putsWhileAnotherCloses(uint32_t gen, bool otherWrites, bool cut) {
+    Preferences first, other;
+    if (!first.begin("Gen", false)) return 2;
+    putGen(first, gen);
+    if (!other.begin("Gen", !otherWrites)) return 2;
+    other.end();
+    if (cut) _exit(0);
+    first.end();
+    return 0;
+}
 static int findsGen(uint32_t gen) {
     Preferences p;
     if (!p.begin("Gen", true)) return 2;
@@ -324,6 +336,14 @@ static void test_power_cut_before_the_save_keeps_the_old_file_whole() {
     TEST_ASSERT_EQUAL_INT(0, run(dir, [] { return putGenAndLosePower(8); }));
     TEST_ASSERT_EQUAL_INT(0, run(dir, [] { return findsGen(7); }));
     TEST_ASSERT_EQUAL_INT(1, run(dir, [] { return findsGen(8); }));   // control: a put without end() is not there
+    // nor does the end() of another object save what the first one has not ended
+    for (bool otherWrites : {false, true}) {
+        TEST_ASSERT_EQUAL_INT(0, run(dir, [=] { return putsWhileAnotherCloses(8, otherWrites, true); }));
+        TEST_ASSERT_EQUAL_INT_MESSAGE(0, run(dir, [] { return findsGen(7); }), otherWrites ? "a writer closed" : "a reader closed");
+    }
+    // control: the end() of the last object that writes does save
+    TEST_ASSERT_EQUAL_INT(0, run(dir, [] { return putsWhileAnotherCloses(8, true, false); }));
+    TEST_ASSERT_EQUAL_INT(0, run(dir, [] { return findsGen(8); }));
 }
 
 static void test_leftover_of_a_cut_save_is_removed_at_the_next_start() {   // no control of its own: the kill rounds use it

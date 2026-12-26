@@ -11,7 +11,9 @@ class Preferences {
     ~Preferences() { end(); }
     // readOnly on a namespace that does not exist yet fails, as on the board.
     bool begin(const char *name, bool readOnly = false, const char *partition_label = nullptr);
-    void end();   // what was put since begin() reaches the disk here, all of it or none of it
+    // What was put since begin() reaches the disk here, all of it or none of it; while another object has
+    // the namespace open to write, at the end() of the last of them.
+    void end();
 
     bool clear();
     bool remove(const char *key);
