@@ -46,8 +46,8 @@ A person or LHPC can read and write these files while the node is stopped.
   control character. The firmware's names all fit.
 - Different: on the board each put is committed at once, here at `end()`. At the pin every `begin()` in the
   files the node is built from has its `end()` in the same function, so nothing stays open;
-  `checks/prefs_pairs.py` looks at that in every check run. No size limit: the disk is the limit (see
-  STUBS.md for the storage figures).
+  `checks/prefs_pairs.py`, a line scan of those files, looks at that in every check run. No size limit:
+  the disk is the limit (see STUBS.md for the storage figures).
 - The node stands still during a save: no other task runs, simulated time does not move. Measured on this
   PC (btrfs on RAID 1): 0.1 to 0.3 s per save. The firmware saves on settings changes and counters, not per
   message.
@@ -66,8 +66,8 @@ A person or LHPC can read and write these files while the node is stopped.
   used, a second folder has its own settings, a damaged file stops the node at the firmware's first read of
   its settings and stays untouched. The firmware prints its answer before it saves: a cut between the two
   keeps the old settings, complete.
-- `checks/prefs_pairs.py` (about 4 s): in the sources the node is built from, every `begin()` has its
-  `end()` in the same function.
+- `checks/prefs_pairs.py` (about 4 s): a line scan of the sources the node is built from; every `begin()`
+  has its `end()` in the same function.
 
 A kill is not a pulled plug: that the file itself is synced before the rename shows only on a PC that
 loses power.

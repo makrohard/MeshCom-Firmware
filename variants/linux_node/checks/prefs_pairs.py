@@ -1,5 +1,5 @@
-"""Proof on the sources the node is built from: every begin() of a Preferences object has its end()
-in the same function.
+"""A line scan of the sources the node is built from: every begin() of a Preferences object has its
+end() in the same function.
 
 On the board a put is saved at once; in the Linux node it reaches the disk at end() (store/README.md).
 So a begin() that is left open would keep new settings in memory only. In the files the node is built
@@ -13,6 +13,8 @@ files (an object of one file is used in others), never the text inside begin(). 
   RETURN  a return between the begin() and the next end() of that object
 Not a finding: the return of a failed begin(), written as the firmware writes it, "if (!x.begin(...))"
 followed by one statement or by one block in braces.
+What a line scan does not see: an end() inside a /* */ comment counts as an end(), and a return is not
+found when an end() of that object stands on the same line.
 """
 import re
 import unittest
