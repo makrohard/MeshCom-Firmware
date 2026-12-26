@@ -39,6 +39,7 @@ from pathlib import Path
 for _name in subprocess.run(["git", "rev-parse", "--local-env-vars"], check=True, capture_output=True,
                             text=True).stdout.split():
     os.environ.pop(_name, None)
+os.environ["GIT_TERMINAL_PROMPT"] = "0"  # an address that wants a login fails with git's reason, asks nobody
 
 FOLDER = Path(__file__).resolve().parents[1]  # variants/linux_node
 REPO = FOLDER.parents[1]
@@ -225,6 +226,8 @@ class Run:
         program when the check itself is ended by Ctrl-C, SIGTERM or SIGHUP (`timeout`, `kill`, a cancelled
         job, a closed terminal): it runs in a session of its own and would stay behind. A signal the check
         was started to ignore (SIGHUP under `nohup`) stays ignored. Not on SIGKILL: then the program stays."""
+        if not shutil.which(str(command[0])):
+            return self.step(name, [f"no program {command[0]} on this PC"])
         log = self.work / (name.replace(" ", "-") + ".log")
         before = {number: signal.signal(number, end_check) for number in (signal.SIGTERM, signal.SIGHUP)
                   if signal.getsignal(number) != signal.SIG_IGN}

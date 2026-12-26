@@ -121,6 +121,24 @@ class Limit(unittest.TestCase):
         self.assertEqual(signal.getsignal(signal.SIGHUP), signal.SIG_IGN, "the check put back another handler")
 
 
+class NothingToRun(unittest.TestCase):
+    def test_a_program_that_is_not_on_this_pc_fails_its_step_in_one_line(self):
+        handlers = [signal.getsignal(number) for number in (signal.SIGTERM, signal.SIGHUP)]
+        with tempfile.TemporaryDirectory() as folder, contextlib.redirect_stdout(io.StringIO()) as said:
+            run = check.Run(Path(folder))
+            self.assertFalse(run.command("build", ["softnode-no-such-program", "run"]))
+            self.assertEqual(said.getvalue(), "FAIL build\n       no program softnode-no-such-program on this PC\n")
+            self.assertEqual((run.failed, os.listdir(folder)), (1, []))
+        self.assertEqual([signal.getsignal(number) for number in (signal.SIGTERM, signal.SIGHUP)], handlers)
+
+    def test_git_started_by_the_check_asks_nobody_for_a_login(self):
+        with unittest.mock.patch.dict(os.environ):
+            os.environ.pop("GIT_TERMINAL_PROMPT", None)
+            started_without = load("check")
+            said = started_without.git(".", "-c", "alias.said=!echo $GIT_TERMINAL_PROMPT", "said")
+        self.assertEqual(said, "0\n")
+
+
 class Log(unittest.TestCase):
     def test_what_is_wrong_is_in_a_log_file_as_soon_as_the_step_is_over(self):
         with tempfile.TemporaryDirectory() as folder, open(Path(folder) / "log", "w") as log:
