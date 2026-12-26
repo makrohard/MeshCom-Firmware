@@ -175,6 +175,9 @@ class Sections(unittest.TestCase):
         self.assertEqual(check.section_faults("[env:linux_node]\n  [env]\nbuild_flags = -DX\n", self.THEIRS),
                          ["[env] is not an environment of ours", "[env] exists in MeshCom's files"])
         self.assertEqual(check.section_faults("[env:linux_node]\nbuild_flags = -DX\n  [env]\n", self.THEIRS), [])
+        # [DEFAULT] gives its options to every section, MeshCom's too: Python's reader leaves it out of its list.
+        self.assertEqual(check.section_faults("[DEFAULT]\nbuild_flags = -DX\n", self.THEIRS),
+                         ["[DEFAULT] is not an environment of ours"])
 
     def test_an_environment_name_they_took_is_named(self):
         self.assertTrue(check.section_faults("[env:linux_node]\n", self.THEIRS + ["[env:linux_node]\n"]))
