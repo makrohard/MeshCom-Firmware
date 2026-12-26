@@ -51,10 +51,9 @@ class Cable(Bridges):
         self.assertIsNone(running.poll())
 
     def sent_by_b(self, node, line):
-        """The bytes (hex) of the frame that node B puts on the air for the console line `line`."""
-        frames = self.count("air/air.log", " TX B ")
+        """The bytes (hex) of the frame that node B puts on the air for the text line `line` ("::<text>")."""
         self.say(node, "B", line)
-        return self.seen("air/air.log", " TX B ", 15, count=frames + 1).split(" hex=")[1]
+        return self.seen("air/air.log", line[2:].encode().hex(), 15).split(" hex=")[1]
 
     def test_frames_cross_the_cable_both_ways_and_none_without_it(self):
         # The real parts: a simulated LoRaHAM daemon X, our bridge on it, the air with the real node B, and
