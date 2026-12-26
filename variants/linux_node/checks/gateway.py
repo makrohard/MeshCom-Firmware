@@ -129,7 +129,9 @@ class Gateway(softnode.Case):
         # node says so and shows another date; MeshCom asks again by itself, and then gets its answer.
         date = time.strftime("%Y-%m-%d", time.gmtime(day))
         self.assertTrue(self.wait_line("B.out", "[NTP];timeout", 30), "control: no word about a silent time server")
-        self.assertNotIn(date, fetch(b, web, "/")[1], "control: B shows the time server's date before its answer")
+        status, before, _ = fetch(b, web, "/")
+        self.assertEqual(status, 200, "control: B's page does not answer")
+        self.assertNotIn(date, before, "control: B shows the time server's date before its answer")
         servers.ntp = True
         said = self.wait_line("B.out", "[NTP];ok;epoch;", 90)
         self.assertTrue(said, "B got no time")
