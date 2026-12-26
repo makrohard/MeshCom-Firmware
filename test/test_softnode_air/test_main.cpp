@@ -225,6 +225,14 @@ void test_a_node_that_hears_a_frame_finds_the_channel_busy() {
     TEST_ASSERT_TRUE(!again.send("A", 1000));
 }
 
+void test_a_frame_is_heard_from_the_fourth_symbol_on() {
+    for (uint64_t at : {4 * 8192 - 1, 4 * 8192}) {  // a symbol of SF11 at 250 kHz is 8192 us
+        World w("node A\nnode B\nlink A B\n");
+        TEST_ASSERT_TRUE(w.send("A", 0));
+        TEST_ASSERT_TRUE(w.send("B", at) == (at < 4 * 8192));
+    }
+}
+
 void test_another_lora_setting_hears_nothing() {
     World w("node A\nnode B\nlink A B\n");
     extradio::RadioConfig other = meshcom();
@@ -353,6 +361,24 @@ void test_loss_follows_the_seed() {
 }
 
 // What happens in the same microsecond happens in the order it was made, on every run.
+// Which of A's 200 frames C gets over a link that loses half, beside a link A B that loses `loss_b`.
+std::string got_at_c(const char* loss_b) {
+    World w(std::string("seed 42\nnode A\nnode B\nnode C\nlink A B loss=") + loss_b + "\nlink A C loss=0.5\n");
+    std::string got;
+    for (int i = 0; i < 200; ++i) {
+        const int before = w.got.count(2);
+        w.send("A", i * 1000000ULL);
+        w.run();
+        got += w.got.count(2) > before ? '1' : '0';
+    }
+    return got;
+}
+
+void test_the_loss_of_one_link_does_not_shift_anothers() {
+    TEST_ASSERT_TRUE(got_at_c("0") == got_at_c("0.5"));
+    TEST_ASSERT_TRUE(got_at_c("0").find('0') != std::string::npos);  // control: C does lose frames
+}
+
 void test_events_of_the_same_microsecond_come_in_the_order_they_were_made() {
     World two("node A\nnode B\nnode C\nlink A B\nlink C B\n");  // A and C do not hear each other
     TEST_ASSERT_TRUE(two.send("A", 0));
@@ -382,6 +408,7 @@ int main() {
     RUN_TEST(test_two_overlapping_frames_of_equal_strength_are_both_lost);
     RUN_TEST(test_the_first_of_overlapping_frames_arrives_if_it_is_6_db_stronger);
     RUN_TEST(test_a_node_that_hears_a_frame_finds_the_channel_busy);
+    RUN_TEST(test_a_frame_is_heard_from_the_fourth_symbol_on);
     RUN_TEST(test_another_lora_setting_hears_nothing);
     RUN_TEST(test_radios_up_to_a_quarter_of_the_bandwidth_apart_hear_each_other);
     RUN_TEST(test_no_frame_is_shorter_than_the_shortest_frame);
@@ -389,6 +416,7 @@ int main() {
     RUN_TEST(test_a_node_that_restarts_during_a_frame_does_not_receive_it);
     RUN_TEST(test_a_node_back_on_another_channel_does_not_find_it_busy);
     RUN_TEST(test_loss_follows_the_seed);
+    RUN_TEST(test_the_loss_of_one_link_does_not_shift_anothers);
     RUN_TEST(test_events_of_the_same_microsecond_come_in_the_order_they_were_made);
     return UNITY_END();
 }
