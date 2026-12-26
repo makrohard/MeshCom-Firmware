@@ -191,7 +191,7 @@ static void test_the_airs_clock_is_told_after_a_write_to_the_air_only() {
     close(air_fd);
     TEST_ASSERT_EQUAL(0, unit_child::finish(node));
     TEST_ASSERT_EQUAL(1, waits.size());
-    TEST_ASSERT_INT_WITHIN(50, 550, waits[0]);
+    TEST_ASSERT_INT_WITHIN(10, 505, waits[0]);   // at the write, not only at the end of the sleep after it
 }
 
 int main() {
