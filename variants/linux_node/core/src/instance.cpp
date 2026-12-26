@@ -176,9 +176,6 @@ void port_mac(uint8_t mac[6]) {
 void port_restart(void) {
     Serial.before_restart();
     fflush(nullptr);
-    // A board restart drops every connection. Here the new program would inherit the open sockets and
-    // files and could not listen on its own ports again: close all but stdin, stdout and stderr.
-    close_range(3, ~0U, 0);
     // Node time starts at 0 after a restart, as on a board: a start value gets a last argument that
     // sets it to 0. The last argument wins, over node.conf too.
     std::vector<char *> argv;
@@ -186,7 +183,9 @@ void port_restart(void) {
     static char start_at_0[] = "--clock_start_ms=0";
     if (port_conf_int("clock_start_ms", 0) != 0) argv.push_back(start_at_0);
     argv.push_back(nullptr);
-    execv("/proc/self/exe", argv.data());
+    // A board restart drops every connection. Here the new program would inherit the open sockets and
+    // files and could not listen on its own ports again: close all but stdin, stdout and stderr.
+    if (close_range(3, ~0U, 0) == 0) execv("/proc/self/exe", argv.data());
     perror("node: restart");
     _exit(71);
 }
