@@ -16,6 +16,7 @@
 #include <map>
 #include <string>
 #include <type_traits>
+#include <vector>
 
 typedef Preferences::Type Type;
 static const char *const kTypeName[] = {"i8", "u8", "u16", "i32", "u32", "flt", "dbl", "str", "blob"};
@@ -224,6 +225,7 @@ static Store &store() {
     if (mkdir(dir.c_str(), 0700) != 0 && errno != EEXIST) refuse(dir, 0, strerror(errno));
     DIR *d = opendir(dir.c_str());
     if (!d) refuse(dir, 0, strerror(errno));
+    std::vector<std::string> cut;   // <namespace>.txt.tmp: saves that a power cut interrupted
     for (;;) {
         errno = 0;   // readdir() answers NULL after the last entry and at an error; errno tells them apart
         struct dirent *ent = readdir(d);
@@ -231,7 +233,8 @@ static Store &store() {
         std::string file = ent->d_name;
         size_t dot = file.rfind('.');
         std::string ext = dot == std::string::npos ? "" : file.substr(dot);
-        if (ext == ".tmp") unlink((dir + "/" + file).c_str());   // a save the power cut interrupted
+        if (ext == ".tmp" && dot >= 4 && !file.compare(dot - 4, 4, ".txt") && goodSpaceName(file.substr(0, dot - 4)))
+            cut.push_back(dir + "/" + file);
         if (ext != ".txt") continue;
         std::string name = file.substr(0, dot);
         if (!goodSpaceName(name)) refuse(dir + "/" + file, 0, "the file name is not a namespace name");
@@ -239,6 +242,7 @@ static Store &store() {
     }
     if (errno) refuse(dir, 0, strerror(errno));   // a folder read in part is no empty folder
     closedir(d);
+    for (const std::string &file : cut) unlink(file.c_str());   // only here: a refused start changes nothing
     return all;
 }
 

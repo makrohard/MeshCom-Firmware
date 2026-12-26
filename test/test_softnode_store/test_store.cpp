@@ -276,8 +276,13 @@ static void test_damaged_file_stops_the_node_and_stays_untouched() {
     int n = 0;
     for (const auto &bad : kBad) {
         std::string dir = nodeDir(g_work, ("bad" + std::to_string(n++)).c_str()), file = dir + "/nvs/Bad.txt";
+        // leftovers of cut saves, one made before the file and one after it: folders list in either order
+        const std::string cut1 = dir + "/nvs/Cut1.txt.tmp", cut2 = dir + "/nvs/Cut2.txt.tmp";
+        writeFile(cut1, "u8 a");
         writeFile(file, bad.text);
+        writeFile(cut2, "u8 a");
         TEST_ASSERT_EQUAL_INT_MESSAGE(78, run(dir, findsA), bad.why);
+        TEST_ASSERT_TRUE_MESSAGE(exists(cut1) && exists(cut2), "the refused start removed a file");
         std::string said = readFile(g_work + "/stderr.txt");
         TEST_ASSERT_NOT_NULL_MESSAGE(strstr(said.c_str(), file.c_str()), bad.why);
         TEST_ASSERT_NOT_NULL_MESSAGE(strstr(said.c_str(), bad.line), bad.why);
@@ -286,6 +291,7 @@ static void test_damaged_file_stops_the_node_and_stays_untouched() {
         // control: the same file repaired by hand reads
         writeFile(file, "u8 a 1\nend 1\n");
         TEST_ASSERT_EQUAL_INT_MESSAGE(0, run(dir, findsA), bad.why);
+        TEST_ASSERT_FALSE_MESSAGE(exists(cut1) || exists(cut2), "a leftover stayed");
     }
     // a copy a person left beside the file: its name is no namespace name
     std::string dir = nodeDir(g_work, "copy"), copy = dir + "/nvs/Bad (copy).txt";
@@ -353,12 +359,17 @@ static void test_power_cut_before_the_save_keeps_the_old_file_whole() {
     TEST_ASSERT_EQUAL_INT(0, run(dir, [] { return findsGen(8); }));
 }
 
-static void test_leftover_of_a_cut_save_is_removed_at_the_next_start() {   // no control of its own: the kill rounds use it
+static void test_leftover_of_a_cut_save_is_removed_at_the_next_start() {
     std::string dir = nodeDir(g_work, "n"), tmp = dir + "/nvs/Gen.txt.tmp";
     TEST_ASSERT_EQUAL_INT(0, run(dir, [] { return saveGen(7); }));
+    const std::string first = dir + "/nvs/New.txt.tmp";   // the first save of a namespace was cut: no New.txt
+    const char *const kNotOurs[] = {"editor.tmp", "Gen.tmp", "has space.txt.tmp", ".txt.tmp", "Gen.txt.tmp.tmp"};
     writeFile(tmp, "u32 gen 8\nu32 k0 80");
+    writeFile(first, "u8 a");
+    for (const char *name : kNotOurs) writeFile(dir + "/nvs/" + name, "mine");
     TEST_ASSERT_EQUAL_INT(0, run(dir, [] { return findsGen(7); }));
-    TEST_ASSERT_FALSE(exists(tmp));
+    TEST_ASSERT_FALSE(exists(tmp) || exists(first));
+    for (const char *name : kNotOurs) TEST_ASSERT_TRUE_MESSAGE(exists(dir + "/nvs/" + name), name);
 }
 
 // The firmware's factory reset is a clear() of a saved namespace, an emptied list a remove() of its key.

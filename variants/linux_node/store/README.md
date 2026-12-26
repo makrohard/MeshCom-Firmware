@@ -26,7 +26,8 @@ A person or LHPC can read and write these files while the node is stopped.
   between a `begin()` and its `end()` arrive together or not at all: while an object has the namespace open
   to write, the `end()` of another object saves nothing; the last writer's `end()` saves.
 - Nothing is written when nothing changed (a put of the value that is already there changes nothing).
-- A leftover `.tmp` of a cut save is removed at the next start.
+- A leftover `<namespace>.txt.tmp` of a cut save is removed at the next start, after every file was read.
+  Other `.tmp` files in the folder stay.
 - All files are read and checked at the first use. A file that does not read as written (cut off, unknown
   type, value that does not fit, key twice, wrong count in the end line) stops the node with exit code 78
   and a message that names file and line; nothing is overwritten. A settings folder that cannot be listed
