@@ -320,16 +320,22 @@ void test_a_node_that_restarts_during_a_frame_does_not_receive_it() {
 }
 
 void test_a_node_back_on_another_channel_does_not_find_it_busy() {
-    for (int sf : {12, 11}) {  // control, factor 11: back on the same channel A's frame still keeps it busy
+    // Channels 60 kHz apart hear each other, 120 kHz apart do not: what counts is A's channel, not B's last one.
+    const struct { int before_hz, back_hz, back_sf; bool hears; } cases[] = {
+        {0, 0, 12, false}, {0, 0, 11, true}, {60000, 120000, 11, false}, {60000, -60000, 11, true}};
+    for (const auto& c : cases) {
         World w("node A\nnode B\nlink A B\n");
-        extradio::RadioConfig back = meshcom();
-        back.sf = sf;
+        extradio::RadioConfig before = meshcom(), back = meshcom();
+        before.freq_hz += c.before_hz;
+        back.freq_hz += c.back_hz;
+        back.sf = c.back_sf;
+        w.air.node_up(1, before, 0);
         TEST_ASSERT_TRUE(w.send("A", 0));
         w.air.node_down(1, 1000);
         w.air.node_up(1, back, 2000);
-        TEST_ASSERT_TRUE(w.send("B", 100000) == (sf == 12));
+        TEST_ASSERT_TRUE(w.send("B", 100000) == !c.hears);  // A's frame still keeps it busy where it hears A
         const bool dropped = w.log.str().find("2000 LOST B #1 from=A why=retuned") != std::string::npos;
-        TEST_ASSERT_TRUE(dropped == (sf == 12));
+        TEST_ASSERT_TRUE(dropped == !c.hears);
         w.run();
         TEST_ASSERT_TRUE(w.got.count(1) == 0);
     }

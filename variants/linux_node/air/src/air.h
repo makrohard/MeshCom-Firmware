@@ -80,6 +80,7 @@ private:
         uint64_t t0, t1;  // on the air at the receiver during [t0, t1)
         Why why;
         std::shared_ptr<const std::vector<uint8_t>> data;
+        extradio::RadioConfig cfg;  // the sender's setting
     };
     struct Node {
         bool up = false;

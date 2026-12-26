@@ -57,12 +57,13 @@ bool Air::lost_by_seed(uint64_t serial, int to, double loss) const {
 
 void Air::node_up(int node, const extradio::RadioConfig& cfg, uint64_t now_us) {
     Node& me = nodes_[node];
-    if (!same_channel(me.cfg, cfg)) {  // on another channel now: it no longer hears what was arriving
-        for (const Arrival& a : me.arrivals)
-            line(now_us, "LOST", layout_.nodes[node] + " #" + std::to_string(a.serial) + " from=" +
-                                     layout_.nodes[a.from] + " why=retuned");
-        me.arrivals.clear();
+    std::vector<Arrival> heard;  // of what was arriving, the frames sent on a channel it hears now
+    for (const Arrival& a : me.arrivals) {
+        if (same_channel(a.cfg, cfg)) heard.push_back(a);
+        else line(now_us, "LOST", layout_.nodes[node] + " #" + std::to_string(a.serial) + " from=" +
+                                      layout_.nodes[a.from] + " why=retuned");
     }
+    me.arrivals = heard;
     me.up = true;
     me.cfg = cfg;
     char buf[96];
@@ -114,7 +115,7 @@ bool Air::tx(int node, const uint8_t* data, size_t len, uint64_t now_us) {
         Node& rx = nodes_[to];
         if (to == node || !link.heard || !rx.up || !same_channel(me.cfg, rx.cfg)) continue;
         Arrival a{serial, node, now_us + link.delay_us, now_us + link.delay_us + toa, Why::None,
-                  frame};
+                  frame, me.cfg};
         if (lost_by_seed(serial, to, link.loss)) a.why = Why::Loss;
         if (rx.tx_until > a.t0) a.why = Why::Sending;
         for (Arrival& other : rx.arrivals) {
