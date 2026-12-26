@@ -244,15 +244,18 @@ class Net(softnode.Case):
 
     @unittest.skipUnless(softnode.FULL, "full set only")
     def test_a_browser_that_reads_nothing_does_not_hold_the_node(self):
-        # On one PC the kernel takes a whole page from the node while the browser reads nothing (measured:
-        # more than a megabyte), so the node goes on at once, and the late reader gets a page of full size.
+        # A local browser that reads nothing, one normal page. On one PC the kernel takes a whole page from
+        # the node while the browser reads nothing (measured: more than a megabyte), so the node goes on at
+        # once, and the late reader gets a page of full size. The time runs from the request; the console
+        # line goes out when the page's first byte is there, so the node is at the page when it is asked.
         a, web = softnode.address(1), softnode.free_port()
         node = self.node("A", a, web)
         whole = fetch(a, web, MAIN_PAGE)[1]
         browser = http.client.HTTPConnection(a, web, timeout=10)
         self.addCleanup(browser.close)
-        browser.request("GET", MAIN_PAGE)
         asked = time.monotonic()
+        browser.request("GET", MAIN_PAGE)
+        browser.sock.recv(1, socket.MSG_PEEK)  # looked at, not taken: the browser still has read nothing
         self.say(node, "A")
         self.assertLess(time.monotonic() - asked, 1, "the node waited for a browser that reads nothing")
         # Control: a node that does stand still (stopped by a signal) gives no answer in that second.
