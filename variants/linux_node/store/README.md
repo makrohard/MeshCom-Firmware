@@ -40,8 +40,8 @@ A person or LHPC can read and write these files while the node is stopped.
 ## Like the board, and where not
 - Like NVS: namespace and key names have 1 to 15 characters; a read-only `begin()` of a namespace that does
   not exist fails; a namespace opened read-write exists from then on, also empty; every put returns the
-  bytes stored (0 = refused); a get of a missing key or of another type returns the default; namespaces are
-  shared by every `Preferences` object of the process.
+  bytes stored (0 = refused, or an empty string or blob, which is stored); a get of a missing key or of
+  another type returns the default; namespaces are shared by every `Preferences` object of the process.
 - Stricter than NVS: a namespace name is a file name (letters, digits, `_`, `-`), a key has no space or
   control character. The firmware's names all fit.
 - Different: on the board each put is committed at once, here at `end()`. At the pin every `begin()` in the
@@ -55,7 +55,7 @@ A person or LHPC can read and write these files while the node is stopped.
 
 ## Proof
 `tools/check quick` runs all three:
-- `test/test_softnode_store` (one program of `pio test -e native_softnode`, 13 checks, about 40 s): the
+- `test/test_softnode_store` (one program of `pio test -e native_softnode`, 14 checks, under a minute): the
   store without the firmware. Restart, removed and cleared keys stay gone, same values write nothing, cut
   before the save, 100 rounds of `kill -9` and 20 of SIGTERM during saves (the file always reads and holds
   one generation, never an older one), refused files, a failed save, a full disk, the interface cases

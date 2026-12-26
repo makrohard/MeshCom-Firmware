@@ -215,7 +215,7 @@ node over days and a mesh with more traffic.
 | Bluetooth | off | no phone app over Bluetooth; page and network ports stay |
 | Watchdog | a node that hangs for 60 s ends with exit 70 | it is not restarted by itself; whoever starts it restarts it |
 | Uptime | the node restarts itself after about 49.7 days | one restart a board does not make |
-| Memory and storage figures | fixed numbers | they never show "full"; the disk is the limit |
+| Memory and storage figures | nominal numbers | they say nothing about the PC; the disk is the limit |
 | Gateway watchdog | off | a dead gateway is not noticed by the node itself |
 | GPS on the simulated clock | none | a simulated mesh has no position or date from GPS |
 

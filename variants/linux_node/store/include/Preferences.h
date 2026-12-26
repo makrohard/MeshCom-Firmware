@@ -20,7 +20,8 @@ class Preferences {
     bool isKey(const char *key);
     size_t freeEntries();
 
-    // Each put returns the number of bytes stored, 0 when it failed (read-only, key longer than 15).
+    // Each put returns the number of bytes stored: 0 when it failed (read-only, key longer than 15), and 0
+    // for an empty string or blob, which is stored.
     size_t putChar(const char *key, int8_t v) { return put(key, I8, &v, sizeof v); }
     size_t putUChar(const char *key, uint8_t v) { return put(key, U8, &v, sizeof v); }
     size_t putUShort(const char *key, uint16_t v) { return put(key, U16, &v, sizeof v); }
@@ -31,7 +32,8 @@ class Preferences {
     size_t putDouble(const char *key, double v) { return put(key, DBL, &v, sizeof v); }
     size_t putBool(const char *key, bool v) { return putUChar(key, v ? 1 : 0); }
     size_t putString(const char *key, const char *v) { return put(key, STR, v, strlen(v)); }
-    size_t putString(const char *key, const String &v) { return putString(key, v.c_str()); }   // to its first NUL, as on the board
+    // A String is stored up to its first NUL, as on the board.
+    size_t putString(const char *key, const String &v) { return putString(key, v.c_str()); }
     size_t putBytes(const char *key, const void *v, size_t len) { return put(key, BLOB, v, len); }
 
     // Each get returns the default when the key is missing or was stored as another type.
