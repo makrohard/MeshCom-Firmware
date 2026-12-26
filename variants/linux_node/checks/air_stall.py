@@ -66,9 +66,12 @@ class Stall(softnode.Case):
             # An address by name for MeshCom's messages to another program: the main loop asks for it.
             a.stdin.write(b"--extudpip silent.example\n--extudp on\n")
             a.stdin.flush()
-            server.settimeout(20)
+            asked_by = time.monotonic() + 20
             try:
-                server.recvfrom(512)
+                while True:  # A may ask for other names too: wait for the one given above
+                    server.settimeout(max(asked_by - time.monotonic(), 0.001))
+                    if b"\x06silent\x07example" in server.recvfrom(512)[0]:
+                        break
             except TimeoutError:
                 self.fail("A did not ask for a name within 20 s")
             sent_before = len(self.air_lines(" TX B "))
