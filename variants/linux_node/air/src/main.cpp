@@ -7,9 +7,9 @@
 //   X.port    text "127.0.0.1:<port>": the same over TCP (clock real only)
 //   X.clock   unix socket of the one clock (clock sim only)
 // and writes one line per event to DIR/air.log. On stdout: "air ready ..." = the sockets are
-// there; "air at N s" = the simulated clock has reached that second (clock sim only; one line
-// per second it reaches, for whoever waits for the run: it goes on); "air done" = the run is
-// over, the sockets close after this line.
+// there; "air at N s" = the simulated clock has reached a new second (clock sim only; a jump
+// over several seconds gives one line; for whoever waits for the run: it goes on); "air done"
+// = the run is over, the sockets close after this line.
 // Exit code: 0 = ran to --until (or, without --until, to a signal), 2 = bad call or mesh file,
 // a DIR another air runs in, or a log or port file that could not be written, 3 = a node did
 // not answer the clock, 4 = stopped by a signal before --until, 5 = --clock sim: something
@@ -284,7 +284,9 @@ private:
 
     // The node may run on by itself until something can reach its radio socket: the next
     // frame end or arrival that is known now, or the end of the shortest frame that any
-    // node could start from now on.
+    // radio that is up could start now. A radio that comes up later reaches a node only with
+    // that node's bandwidth and spreading factor, so only a shorter preamble could make its
+    // frame shorter: MeshCom's country profiles all use 8. keep_promise() checks it.
     void go(Port& p) {
         const uint64_t frame = air_.shortest_frame_us();
         const uint64_t free_us = std::min({clock_.now_us + (frame == air::kNever ? kQuietWindowUs : frame),

@@ -6,6 +6,8 @@
 //     radios use the same bandwidth, spreading factor and sync word, with
 //     frequencies at most a quarter of the bandwidth apart.
 //   * It is on the air for its LoRa time on air and arrives after the link's delay.
+//   * It reaches only radios that are up when it is sent, also over a link with a
+//     delay, and that stay up until it has arrived.
 //   * Capture: of frames that overlap in time at a receiver, the receiver stays
 //     with the one that began first there. That one arrives if its link's rssi
 //     is at least kCaptureCdb above each frame that overlaps it; a frame that

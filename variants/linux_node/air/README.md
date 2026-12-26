@@ -17,7 +17,7 @@ Run a mesh: `tools/run_mesh.py meshes/real2.mesh --dir <run folder> -D bin=<dir 
 -D node_bin=<path of meshcom-node> -D seed=1 [--replay]` starts the air and one node per `node` line, waits for
 the simulated time to pass and checks the `expect` lines against `air.log` and the nodes' output. A mesh is one
 file: the air reads its lines (seed, node, link: top of `src/layout.h`), the runner reads its five words (top of
-`tools/run_mesh.py`), and the air refuses every line that is neither; `meshcom-air --mesh <file>` starts the air
+`tools/run_mesh.py`), and the air refuses every other line; `meshcom-air --mesh <file> --dir <folder>` starts the air
 alone with the same file. `--replay` runs twice, the second time in another time zone and on one core, and fails on
 any difference in `air.log` or in what a node prints. A node that says `[NET ]...network on` fails the run. Another
 `-D seed` gives another run. `meshes/`: `real2`, `real3`, `real5`, `real20` = two, three (a line), five (a line: a
@@ -47,7 +47,7 @@ both twice, so that a result made by a later node still reaches an earlier one a
 its own promise and ends with exit code 5 when a
 frame or the end of a node's own frame reaches that node before the free time it was given (its mesh: `real3`).
 What ends a run that does not go on: the air gives a node 30 real seconds for one step and then ends with exit
-code 3 (`no WAIT from <node>` in `air.err`); and the air says `air at N s` for every simulated second it reaches,
+code 3 (`no WAIT from <node>` in `air.err`); and the air says `air at N s` when its clock reaches a new second,
 so the runner's `--limit` counts the real seconds since the last such line, not those of the run (default 300).
 On one busy PC the 240 simulated seconds of `real20` took between 21 and over 300 real seconds (24 Dec 2026).
 A node asks the air only when something can reach it: twenty stand-in nodes of the prototype ran 45 simulated

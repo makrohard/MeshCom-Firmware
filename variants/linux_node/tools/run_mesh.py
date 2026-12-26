@@ -41,7 +41,7 @@ A mesh run stays off the real network, or its result would depend on it: a node 
 writes the line "[NET ]...network on" to X.err fails the run.
 
 --limit: the real seconds the simulated clock may stand still (default 300); the air says a
-line for every simulated second it reaches. The run as a whole has no limit: how long the
+line when its clock reaches a new simulated second. The run as a whole has no limit: how long the
 same simulated time takes depends on what else the PC does.
 
 Exit code: 0 = all held, 1 = a check failed or a program failed, 2 = bad call or file.
