@@ -13,8 +13,8 @@ same file:
     end <number of keys>
 
 Types: `i8 u8 u16 i32 u32 flt dbl str blob`, the ones that this node's firmware files use. Integers are
-decimal, `flt` and `dbl` are written with enough digits to come back bit for bit, `blob` is hex. In a
-`str` the value is the rest of the line as it is (UTF-8, spaces at the ends count); only `\\`, `\n`,
+decimal, `flt` and `dbl` are written with enough digits to come back bit for bit (a NaN: as a NaN), `blob` is
+hex. In a `str` the value is the rest of the line as it is (UTF-8, spaces at the ends count); only `\\`, `\n`,
 `\r` and `\xHH` (other control bytes) are escaped. On the board a saved string ends at its
 first NUL byte: `putString` stores up to it here too, and a file with a NUL byte in a line or `\x00` in a
 `str` is refused.
