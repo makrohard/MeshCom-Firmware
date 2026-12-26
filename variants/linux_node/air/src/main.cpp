@@ -11,7 +11,7 @@
 // per second it reaches, for whoever waits for the run: it goes on); "air done" = the run is
 // over, the sockets close after this line.
 // Exit code: 0 = ran to --until (or, without --until, to a signal), 2 = bad call or mesh file,
-// or a log that could not be written, 3 = a node did not answer the clock, 4 = stopped by a
+// a DIR another air runs in, or a log that could not be written, 3 = a node did not answer the clock, 4 = stopped by a
 // signal before --until, 5 = --clock sim: something reached a node before the free time the
 // air had promised it.
 //
@@ -34,6 +34,7 @@
 #include <fcntl.h>
 #include <netinet/in.h>
 #include <poll.h>
+#include <sys/file.h>
 #include <sys/socket.h>
 #include <sys/un.h>
 #include <unistd.h>
@@ -406,6 +407,12 @@ int main(int argc, char** argv) {
         std::fprintf(stderr, "air: %s: line %d: node %s is a cable's end; a cable cannot follow --clock sim, "
                      "run this mesh with --clock real\n",
                      layout_path.c_str(), layout.cable_line[i], layout.nodes[i].c_str());
+        return 2;
+    }
+    const int folder = ::open(dir.c_str(), O_RDONLY | O_DIRECTORY | O_CLOEXEC);  // held until the air ends
+    if (folder < 0 || ::flock(folder, LOCK_EX | LOCK_NB) != 0) {
+        std::fprintf(stderr, "air: %s: %s\n", dir.c_str(),
+                     folder >= 0 && errno == EWOULDBLOCK ? "another air runs in this folder" : std::strerror(errno));
         return 2;
     }
     std::ofstream log(log_path.empty() ? dir + "/air.log" : log_path, std::ios::trunc);

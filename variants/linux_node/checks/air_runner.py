@@ -78,6 +78,19 @@ class Runner(Mesh):
                 self.assertEqual(done.returncode, 2, done.stderr)
                 self.assertIn(f"cannot make the socket {folder}/A.radio: {why}", done.stderr)
 
+    def test_a_second_air_in_the_folder_is_refused_and_the_first_still_answers(self):
+        self.air("node A\nnode B\nlink A B\n")
+        second = subprocess.run(
+            [Path(softnode.AIR) / "meshcom-air", "--mesh", "air.mesh", "--dir", "air", "--clock", "real",
+             "--until", "1000"], capture_output=True, text=True, timeout=60, cwd=self.work)
+        self.assertEqual(second.returncode, 2, second.stderr)
+        self.assertIn("air: air: another air runs in this folder", second.stderr)
+        # Asked from self.work as a node does: the whole path of the socket may be too long for a socket.
+        asked = subprocess.run(
+            [sys.executable, "-c", "import socket; socket.socket(socket.AF_UNIX).connect('air/A.radio')"],
+            capture_output=True, text=True, timeout=60, cwd=self.work)
+        self.assertEqual(asked.returncode, 0, asked.stderr)
+
     def test_an_air_that_cannot_write_its_log_fails_the_run(self):
         air = self.work / "air-wrapper"  # the air with its log on a device that takes no byte
         air.write_text(f"#!/bin/sh\nexec '{softnode.AIR}/meshcom-air' \"$@\" --log /dev/full\n", encoding="utf-8")
