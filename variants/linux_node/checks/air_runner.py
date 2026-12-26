@@ -176,6 +176,24 @@ class Runner(Mesh):
         self.assertIn("run 1: failed after ", said)  # and not how many simulated seconds: it did not run them
         self.assertNotIn(" simulated seconds in ", said)
 
+    def test_a_node_that_ends_halfway_through_the_run_fails_it(self):
+        # A stand-in node that follows the clock to 50 of 100 ms and ends with an error: the air waits for it.
+        node = self.work / "ends"
+        node.write_text(f"#!{sys.executable}\n" + """import socket, sys
+lines = socket.socket(socket.AF_UNIX)
+lines.connect(sys.argv[1])
+lines = lines.makefile("rw")
+lines.readline()
+lines.write("WAIT 50000\\n")
+lines.flush()
+lines.readline()
+sys.exit(1)
+""", encoding="utf-8")
+        node.chmod(0o755)
+        code, said = self.run_mesh("seed 1\nnode A\nuntil 100\nrun {node_bin} {dir}/{node}.clock\n", node=node)
+        self.assertEqual(code, 1, said)
+        self.assertIn("FAIL node A ended before the air", said)
+
     def follow_the_clock(self, pause_s, step_us):
         """20 simulated seconds with a stand-in node that only answers the clock, under a limit of 3 s."""
         node = self.work / "stand-in"
