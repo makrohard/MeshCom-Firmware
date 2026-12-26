@@ -580,6 +580,14 @@ static void assert_start_ends_naming(const char *folder, const char *option, con
     TEST_ASSERT_NOT_NULL_MESSAGE(strstr(said.c_str(), named), said.c_str());
 }
 
+static void test_a_loop_step_below_zero_ends_the_start() {
+    assert_start_ends_naming("num1", "--loop_step_us=-5", "--loop_step_us: 0 or more");
+}
+
+static void test_a_number_too_large_to_hold_ends_the_start() {
+    assert_start_ends_naming("num2", "--seed=99999999999999999999", "not a number: --seed=99999999999999999999");
+}
+
 static void test_an_argument_of_no_listed_name_ends_the_start_with_the_name() {
     assert_start_ends_naming("opt1", "--sead=5", "unknown option: sead (");
     const char *list = ". The options: dir seed scene serial# net_port_#\n";
@@ -662,6 +670,8 @@ int main(int argc, char **args) {
     RUN_TEST(test_with_an_air_and_clock_start_ms_a_console_line_counts_in_the_airs_clock);
     RUN_TEST(test_an_answer_of_the_air_before_the_nodes_start_ends_the_node);
     RUN_TEST(test_a_clock_start_ms_below_zero_is_refused);
+    RUN_TEST(test_a_loop_step_below_zero_ends_the_start);
+    RUN_TEST(test_a_number_too_large_to_hold_ends_the_start);
     RUN_TEST(test_an_argument_of_no_listed_name_ends_the_start_with_the_name);
     RUN_TEST(test_a_line_of_node_conf_of_no_listed_name_ends_the_start_with_the_name);
     RUN_TEST(test_listed_names_and_a_listed_name_with_a_number_start);

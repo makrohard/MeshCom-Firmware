@@ -57,7 +57,6 @@ std::atomic<uint64_t> g_life{0};     // raised whenever a task lets go or says i
 
 bool g_sim = false;
 uint64_t g_sim_now = 0;              // simulated time
-uint64_t g_read_cost_us = 1;
 port_grant_fn g_grant_fn = nullptr;
 void *g_grant_ctx = nullptr;
 SteadyClock::time_point g_t0 = SteadyClock::now();
@@ -186,10 +185,9 @@ PortTask *self_or_die() {
 extern "C" {
 
 // ---- clock ----
-void port_clock_setup(int sim, int64_t epoch_us, uint64_t read_cost_us, uint64_t start_us) {  // from port_init()
+void port_clock_setup(int sim, int64_t epoch_us, uint64_t start_us) {  // from port_init()
     g_sim = sim != 0;
     g_epoch_us = epoch_us;
-    g_read_cost_us = read_cost_us;
     g_sim_now = start_us;
     g_t0 = SteadyClock::now() - std::chrono::microseconds(start_us);
 }
@@ -204,8 +202,8 @@ void port_clock_set_grant(port_grant_fn fn, void *ctx) {
 
 uint64_t port_now_us(void) {
     Lock lk(g_m);
-    // A reading costs simulated time, so code that only watches the clock (while (millis() - t0 < n);) ends.
-    if (g_sim) advance_sim(g_sim_now + g_read_cost_us);
+    // A reading costs 1 us of simulated time, so code that only watches the clock (while (millis() - t0 < n);) ends.
+    if (g_sim) advance_sim(g_sim_now + 1);
     return now_locked();
 }
 

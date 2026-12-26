@@ -31,7 +31,6 @@ taken without a word before, now it ends the start.
 | `--seed=<n>` | core | Start of the node's random numbers. Default: from the PC's random source; 1 under a simulated clock. |
 | `--clock=<kind>` | core | `real` (default) follows the PC's clock. `sim` is simulated time: it moves only when the node waits. `sim:unix:<path>` is simulated time that moves only as far as the simulated air at that socket allows. |
 | `--epoch=<s>` | core | The date a simulated clock starts at, in seconds since 1970. Default 1767225600 (2026-01-01T00:00:00Z). |
-| `--clock_read_us=<n>` | core | Microseconds one reading of a simulated clock costs. Default 1. |
 | `--clock_start_ms=<n>` | core | The node's clock starts at n milliseconds, not at 0 (default). It is there for the checks; a node that restarts starts at 0 again. |
 | `--hang_s=<n>` | core | Default 60, 0 = off; real clock only. A node whose running task has not let go for n seconds in a row writes `node: task <name> has not let go for <n> s` and ends with exit 70. The line is left out when the node's error output is a full pipe. |
 | `--loop_step_us=<n>` | core | Microseconds one pass of the firmware's `loop()` costs the node. Default 1000. |

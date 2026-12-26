@@ -17,7 +17,7 @@
 #include <unistd.h>
 #include <vector>
 
-extern "C" void port_clock_setup(int sim, int64_t epoch_us, uint64_t read_cost_us, uint64_t start_us);
+extern "C" void port_clock_setup(int sim, int64_t epoch_us, uint64_t start_us);
 extern "C" void port_clock_client_start(const char *unix_path);
 
 namespace {
@@ -108,9 +108,8 @@ void port_init(int argc, char **argv) {
     g_seed = seed;
     for (uint64_t &word : g_rng) word = splitmix64(seed);
     long start_ms = port_conf_int("clock_start_ms", 0);
-    if (start_ms < 0) usage("--clock_start_ms is 0 or more");
-    port_clock_setup(sim, port_conf_int("epoch", 1767225600L) * 1000000LL, (uint64_t)port_conf_int("clock_read_us", 1),
-                     (uint64_t)start_ms * 1000);
+    if (start_ms < 0 || port_conf_int("loop_step_us", 0) < 0) usage("--clock_start_ms, --loop_step_us: 0 or more");
+    port_clock_setup(sim, port_conf_int("epoch", 1767225600L) * 1000000LL, (uint64_t)start_ms * 1000);
     if (clock.rfind("sim:unix:", 0) == 0) port_clock_client_start(clock.c_str() + 9);
     else if (sim && clock != "sim") usage("--clock is real, sim or sim:unix:<path>");
 }
@@ -124,8 +123,9 @@ long port_conf_int(const char *key, long dflt) {
     auto it = g_conf.find(key);
     if (it == g_conf.end()) return dflt;
     char *end = nullptr;
+    errno = 0;
     long v = strtol(it->second.c_str(), &end, 0);
-    if (it->second.empty() || *end) usage(("not a number: --" + it->first + "=" + it->second).c_str());
+    if (it->second.empty() || *end || errno) usage(("not a number: --" + it->first + "=" + it->second).c_str());
     return v;
 }
 
