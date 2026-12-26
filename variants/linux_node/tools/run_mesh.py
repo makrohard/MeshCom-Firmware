@@ -40,9 +40,8 @@ X.out and X.err: the result of a mesh must depend on neither.
 A mesh run stays off the real network, or its result would depend on it: a node that
 writes the line "[NET ]...network on" to X.err fails the run.
 
---limit: the real seconds the simulated clock may stand still (default 300); the air says a
-line when its clock reaches a new simulated second. The run as a whole has no limit: how long the
-same simulated time takes depends on what else the PC does.
+--limit: the real seconds the simulated clock may stand still (default 300); the air says a line
+at each new simulated second. The run as a whole has no limit: its real time depends on the PC.
 
 Exit code: 0 = all held, 1 = a check failed or a program failed, 2 = bad call or file.
 """
@@ -115,8 +114,7 @@ def run_once(test, air, run_dir, names, limit_s):
     """One run in a new run_dir. Returns the list of failures (texts); empty = it ran."""
     shutil.rmtree(run_dir, ignore_errors=True)
     os.makedirs(run_dir)
-    failures = []
-    nodes = {}
+    failures, nodes = [], {}
     with open(os.path.join(run_dir, "air.err"), "wb") as air_err:
         air_proc = subprocess.Popen(
             [air, "--mesh", test["mesh"], "--dir", ".", "--clock", "sim", "--until", str(test["until"])],
@@ -171,8 +169,7 @@ def run_once(test, air, run_dir, names, limit_s):
             failures.append(f"the air ended with exit code {code} (see {run_dir}/air.err)")
         return failures
     finally:
-        if air_proc.poll() is None:
-            air_proc.kill()
+        air_proc.kill()  # does nothing when it has ended
         air_proc.wait()
         air_proc.stdout.close()
         # A node may end by itself when the air is gone; one that goes on is ended here.
@@ -265,7 +262,10 @@ def main():
         return 2
     base = os.path.abspath(args.dir)
     os.makedirs(base, exist_ok=True)
-    fcntl.flock(os.open(base, os.O_RDONLY), fcntl.LOCK_EX | fcntl.LOCK_NB)  # held to the end: one runner in DIR
+    try:  # held to the end: one runner in DIR
+        fcntl.flock(os.open(base, os.O_RDONLY), fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except BlockingIOError:
+        sys.exit("FAIL another run uses this --dir")
     run_dir, first_dir = os.path.join(base, "run"), os.path.join(base, "first")
     bad = 0
     for attempt in range(2 if args.replay else 1):
@@ -297,4 +297,4 @@ if __name__ == "__main__":
     try:
         sys.exit(main())
     except OSError as error:  # a folder that cannot be made, a program that cannot be started
-        sys.exit("FAIL another run uses this --dir" if isinstance(error, BlockingIOError) else f"FAIL {error}")
+        sys.exit(f"FAIL {error}")
