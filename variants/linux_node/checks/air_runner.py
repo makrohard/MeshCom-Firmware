@@ -2,6 +2,7 @@
 and every control is meshes/real2.mesh with one thing broken, which the runner must find and name.
 A check starts nothing but the runner, which ends a run whose clock stands still; one starts the air alone."""
 import os
+import re
 import subprocess
 import sys
 import time
@@ -156,6 +157,11 @@ class Runner(Mesh):
         self.assertEqual(code, 0, said)
         for line in over_n2:
             self.assertIn(f"ok   {line}   (found 1)", said)
+        # The answer is the ACK of this very text: it names the number that N1 gave the text.
+        shown = {node: (self.work / f"mesh/run/{node}.out").read_text(errors="replace") for node in ("N1", "N3")}
+        number = re.search(r"RX-LoRa2 .*XX0AA-1,XX0AB-1>XX0AC-1:hello over two hops\{(\d+) ", shown["N3"]).group(1)
+        answers = re.findall(r"RX-LoRa2 .*XX0AC-1,XX0AB-1>XX0AA-1:XX0AA-1 +:(\S+)", shown["N1"])
+        self.assertEqual(answers, [f"ack{number}"])
         # Control: without the link between N2 and N3 neither line is there.
         code, said = self.run_mesh(changed("link N2 N3 rssi=-95 snr=5\n", "", text))
         self.assertEqual(code, 1, said)
