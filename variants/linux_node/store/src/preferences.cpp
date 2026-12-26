@@ -11,6 +11,7 @@
 #include <sys/stat.h>
 #include <unistd.h>
 
+#include <cmath>
 #include <limits>
 #include <map>
 #include <string>
@@ -95,24 +96,24 @@ template <typename T> static bool intFromText(const std::string &text, std::stri
     return true;
 }
 
-static bool fromText(Type type, const std::string &text, std::string &data) {
+// strtof() and strtod() give infinity or 0 for a number outside the type's range, and say so in errno.
+template <typename T> static bool realFromText(const std::string &text, T (*parse)(const char *, char **), std::string &data) {
     char *end;
+    errno = 0;
+    T v = parse(text.c_str(), &end);
+    data.assign((const char *)&v, sizeof v);
+    return !text.empty() && !isspace((unsigned char)text[0]) && !*end && !(errno == ERANGE && (v == 0 || std::isinf(v)));
+}
+
+static bool fromText(Type type, const std::string &text, std::string &data) {
     switch (type) {
     case Preferences::I8: return intFromText<int8_t>(text, data);
     case Preferences::U8: return intFromText<uint8_t>(text, data);
     case Preferences::U16: return intFromText<uint16_t>(text, data);
     case Preferences::I32: return intFromText<int32_t>(text, data);
     case Preferences::U32: return intFromText<uint32_t>(text, data);
-    case Preferences::FLT: {
-        float v = strtof(text.c_str(), &end);
-        data.assign((const char *)&v, sizeof v);
-        return !text.empty() && !isspace((unsigned char)text[0]) && !*end;
-    }
-    case Preferences::DBL: {
-        double v = strtod(text.c_str(), &end);
-        data.assign((const char *)&v, sizeof v);
-        return !text.empty() && !isspace((unsigned char)text[0]) && !*end;
-    }
+    case Preferences::FLT: return realFromText<float>(text, strtof, data);
+    case Preferences::DBL: return realFromText<double>(text, strtod, data);
     case Preferences::STR:
         data.clear();
         for (size_t i = 0; i < text.size(); i++) {
@@ -126,7 +127,7 @@ static bool fromText(Type type, const std::string &text, std::string &data) {
                 i += 2;
             } else return false;
         }
-        return true;
+        return data.find('\0') == std::string::npos;   // the firmware's strings end at a NUL: \x00 would cut the value
     case Preferences::BLOB:
         data.clear();
         if (text.size() % 2) return false;
@@ -188,6 +189,7 @@ static void loadFile(const std::string &path, PortNvsSpace &space) {
         std::string row = text.substr(at, eol - at);
         at = eol + 1;
         if (ended) refuse(path, line + 1, "text after the end line");
+        if (row.find('\0') != std::string::npos) refuse(path, line + 1, "a NUL byte in the line");
         size_t sp1 = row.find(' ');
         std::string word = row.substr(0, sp1);
         std::string rest = sp1 == std::string::npos ? "" : row.substr(sp1 + 1);

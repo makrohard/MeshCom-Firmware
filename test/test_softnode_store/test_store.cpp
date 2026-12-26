@@ -175,8 +175,9 @@ static int findsOneGenFrom(uint32_t last) {
 
 // ---- S1: the text form ----------------------------------------------------------------------------
 static const char kOdd[] = " line1\nline2\r back\\slash \x01 \xc3\xbc end ";   // spaces at both ends, control bytes, UTF-8
-static const float kFloats[] = {110.379135f, -0.0f, 1.17549435e-38f, 1e-45f, 3.40282347e+38f};
-static const double kDoubles[] = {1.0 / 3, -0.0, 2.2250738585072014e-308, 5e-324, 1.7976931348623157e+308};
+static const float kFloats[] = {110.379135f, -0.0f, 1.17549435e-38f, 1e-45f, 3.40282347e+38f, INFINITY, NAN};
+static const double kDoubles[] = {1.0 / 3, -0.0, 2.2250738585072014e-308, 5e-324, 1.7976931348623157e+308, INFINITY, NAN};
+static const int kReals = sizeof kFloats / sizeof kFloats[0];
 
 static void putIntegers(Preferences &p) {
     p.putChar("i8", INT8_MIN); p.putUChar("u8", UINT8_MAX); p.putUShort("u16", UINT16_MAX);
@@ -185,7 +186,7 @@ static void putIntegers(Preferences &p) {
 static void putTheRest(Preferences &p) {
     uint8_t all[256];
     for (int n = 0; n < 256; n++) all[n] = (uint8_t)n;
-    for (int n = 0; n < 5; n++) {
+    for (int n = 0; n < kReals; n++) {
         p.putFloat(("f" + std::to_string(n)).c_str(), kFloats[n]);
         p.putDouble(("d" + std::to_string(n)).c_str(), kDoubles[n]);
     }
@@ -205,7 +206,7 @@ static int findsTypes() {
     if (!p.begin("Types", true)) return 2;
     bool ok = p.getChar("i8") == INT8_MIN && p.getUChar("u8") == UINT8_MAX
               && p.getUShort("u16") == UINT16_MAX && p.getInt("i32") == INT32_MIN && p.getUInt("u32") == UINT32_MAX;
-    for (int n = 0; n < 5; n++) {
+    for (int n = 0; n < kReals; n++) {
         float f = p.getFloat(("f" + std::to_string(n)).c_str());
         double d = p.getDouble(("d" + std::to_string(n)).c_str());
         ok = ok && !memcmp(&f, &kFloats[n], sizeof f) && !memcmp(&d, &kDoubles[n], sizeof d);
@@ -233,7 +234,7 @@ static void test_every_type_comes_back_bit_for_bit() {
     TEST_ASSERT_NOT_NULL(strstr(text.c_str(), "\ni8 i8 -128\n"));
     TEST_ASSERT_NOT_NULL(strstr(text.c_str(), "\nstr odd  line1\\nline2\\r back\\\\slash \\x01 \xc3\xbc end \n"));
     TEST_ASSERT_TRUE(text.size() > 7);
-    TEST_ASSERT_EQUAL_STRING("end 19\n", text.c_str() + text.size() - 7);
+    TEST_ASSERT_EQUAL_STRING("end 23\n", text.c_str() + text.size() - 7);
     // the same settings, put in another order, give the same file
     TEST_ASSERT_EQUAL_INT(0, run(b, [] { return saveTypes(true); }));
     TEST_ASSERT_TRUE(text == readFile(b + "/nvs/Types.txt"));
@@ -252,7 +253,7 @@ static int findsA() {
 }
 
 static void test_damaged_file_stops_the_node_and_stays_untouched() {
-    static const struct { const char *text, *line, *why; } kBad[] = {
+    static const struct { std::string text; const char *line, *why; } kBad[] = {
         {"u8 a 1\nu8 b", " line 2:", "cut off inside a line"},
         {"u8 a 1\n", "Bad.txt:", "end line is missing"},
         {"u9 a 1\nend 1\n", " line 1:", "unknown type"},
@@ -261,6 +262,12 @@ static void test_damaged_file_stops_the_node_and_stays_untouched() {
         {"u32 a 18446744073709551616\nend 1\n", " line 1:", "does not fit the type"},
         {"u64 a 1\nend 1\n", " line 1:", "unknown type"},
         {"u8 a 1x\nend 1\n", " line 1:", "does not fit the type"},
+        {"flt a 1e99\nend 1\n", " line 1:", "does not fit the type"},
+        {"flt a -1e-60\nend 1\n", " line 1:", "does not fit the type"},
+        {"dbl a 1e999\nend 1\n", " line 1:", "does not fit the type"},
+        {"dbl a 1e-500\nend 1\n", " line 1:", "does not fit the type"},
+        {"str a ab\\x00cd\nend 1\n", " line 1:", "does not fit the type"},
+        {std::string("u8 a 1\0junk\nend 1\n", 18), " line 1:", "a NUL byte"},
         {"u8 SixteenCharsKey_ 1\nend 1\n", " line 1:", "not a key name"},
         {"u8 a 1\nu8 a 2\nend 2\n", " line 2:", "there twice"},
         {"u8 a 1\nend 1\nu8 b 1\n", " line 3:", "text after the end line"},
@@ -592,6 +599,7 @@ static int interfaceCases(int phase, bool wrong) {
         b.end();
         ck(b.begin("Empty", false), "a namespace that stays empty");
         b.end();
+        ck(a.putString("cut", String("x\0y", 3)) == 1, "a String is stored up to its first NUL");
         a.end();
     } else {
         ck(!a.begin("Missing", true), "the refused begins left nothing behind");
@@ -602,11 +610,12 @@ static int interfaceCases(int phase, bool wrong) {
         ck(a.begin("Api", true), "namespace Api after the restart");
         ck(a.getUChar("u8", 0) == 200 && a.getInt("i32", 0) == -5 && a.getUInt("u32", 0) == UINT32_MAX
                && a.getUShort("u16", 0) == 300 && a.getChar("i8", 0) == -7, "integers after the restart");
+        ck(a.getString("cut", "") == "x", "the String with a NUL after the restart");
         ck(a.getString("s", "") == "abc" && a.isKey("empty") && a.getString("empty", "dflt") == "", "strings after the restart");
         ck(a.getBytes("blob", got, 300) == 300 && !memcmp(blob, got, 300), "blob after the restart");
         ck(a.getFloat("f", 0) == 1.1f && a.getDouble("d", 0) == 1e-300 / 3 && a.getBool("yes", false), "float and double after the restart");
         ck(a.getInt("FifteenCharsKey", 0) == 1 && a.getInt("fromB", 0) == 9 && !a.isKey("gone") && !a.isKey("ro"), "the rest after the restart");
-        ck((nvs_get_stats(NULL, &st) == ESP_OK && st.namespace_count == 3 && st.used_entries == 3 + 13) != wrong, "storage figures after the restart");
+        ck((nvs_get_stats(NULL, &st) == ESP_OK && st.namespace_count == 3 && st.used_entries == 3 + 14) != wrong, "storage figures after the restart");
         a.end();
     }
     fflush(stdout);

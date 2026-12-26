@@ -31,7 +31,7 @@ class Preferences {
     size_t putDouble(const char *key, double v) { return put(key, DBL, &v, sizeof v); }
     size_t putBool(const char *key, bool v) { return putUChar(key, v ? 1 : 0); }
     size_t putString(const char *key, const char *v) { return put(key, STR, v, strlen(v)); }
-    size_t putString(const char *key, const String &v) { return put(key, STR, v.c_str(), v.length()); }
+    size_t putString(const char *key, const String &v) { return putString(key, v.c_str()); }   // to its first NUL, as on the board
     size_t putBytes(const char *key, const void *v, size_t len) { return put(key, BLOB, v, len); }
 
     // Each get returns the default when the key is missing or was stored as another type.
