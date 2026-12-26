@@ -9,6 +9,7 @@ import os
 import select
 import termios
 import threading
+import time
 import unittest
 
 import page
@@ -60,22 +61,26 @@ class Gps(softnode.Case):
         self.say(node, name, "--gps on", "--gpsdebug on")
         return node, feed
 
-    def feed(self, to, wrong=0, seconds=60):
-        """Write one pair a second to `to` until `seconds` have passed or the test ends; returns the thread."""
+    def feed(self, to):
+        """Write one pair a second to `to`, for a minute or until the test ends. A feed that breaks shows as
+        the fix its test then waits for in vain."""
         if not isinstance(to, int):
             to = self.open_feed(to)
             self.addCleanup(os.close, to)
         stop = threading.Event()
-        self.addCleanup(stop.set)
 
         def write():
-            for second in range(seconds):
-                os.write(to, pair(second, wrong))
+            for second in range(60):
+                os.write(to, pair(second))
                 if stop.wait(1):
                     return
         thread = threading.Thread(target=write, daemon=True)
         thread.start()
-        return thread
+
+        def end():  # before `to` is closed: the thread no longer writes to it
+            stop.set()
+            thread.join(5)
+        self.addCleanup(end)
 
     def no_gps_yet(self, node, name):
         """The node says "fix:no" twice more, has never had a fix, and its position page has neither a place
@@ -129,7 +134,10 @@ class Gps(softnode.Case):
 
     def test_sentences_with_a_wrong_checksum_give_no_fix(self):
         node, feed = self.gps_node("node", "pty")
-        self.feed(feed, wrong=1, seconds=10).join()
+        for second in range(10):  # written here, not by a thread: a feed that breaks fails the test
+            bad = pair(second, wrong=1)
+            self.assertEqual(os.write(feed, bad), len(bad))
+            time.sleep(1)
         self.no_gps_yet(node, "node")
         # Control: the same sentences with the right checksum, on the same node.
         self.feed(feed)
