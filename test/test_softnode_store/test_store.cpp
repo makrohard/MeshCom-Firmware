@@ -335,6 +335,7 @@ static void test_folder_that_cannot_be_listed_stops_the_node_and_stays_untouched
 // ---- S3, S5, S7: restart, power cut before the save, leftover of a cut save -----------------------
 static void test_values_survive_a_restart() {
     std::string dir = nodeDir(g_work, "n");
+    TEST_ASSERT_EQUAL_INT(0, rmdir((dir + "/nvs").c_str()));   // a new node: the store makes its folder itself
     TEST_ASSERT_EQUAL_INT(0, run(dir, [] { return saveGen(7); }));
     TEST_ASSERT_EQUAL_INT(0, run(dir, [] { return findsGen(7); }));
     TEST_ASSERT_EQUAL_INT(1, run(dir, [] { return findsGen(8); }));   // control: the finder can say no

@@ -215,6 +215,14 @@ static void loadFile(const std::string &path, PortNvsSpace &space) {
     if (!ended) refuse(path, 0, "the end line is missing (the file is cut off)");
 }
 
+// A new or renamed entry of a folder is on the disk once the folder is synced.
+static bool syncFolder(const std::string &path) {
+    int fd = open(path.c_str(), O_RDONLY | O_DIRECTORY | O_CLOEXEC);
+    bool ok = fd >= 0 && fsync(fd) == 0;
+    if (fd >= 0) close(fd);
+    return ok;
+}
+
 // Every namespace of the node, read and checked once, at the first use.
 static Store &store() {
     static Store all;
@@ -222,7 +230,7 @@ static Store &store() {
     if (loaded) return all;
     loaded = true;
     std::string dir = folder();
-    if (mkdir(dir.c_str(), 0700) != 0 && errno != EEXIST) refuse(dir, 0, strerror(errno));
+    if (mkdir(dir.c_str(), 0700) == 0 ? !syncFolder(port_dir()) : errno != EEXIST) refuse(dir, 0, strerror(errno));
     DIR *d = opendir(dir.c_str());
     if (!d) refuse(dir, 0, strerror(errno));
     std::vector<std::string> cut;   // <namespace>.txt.tmp: saves that a power cut interrupted
@@ -268,12 +276,7 @@ static void save(const std::string &name, PortNvsSpace &space) {
     int fd = open(tmp.c_str(), O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0600);
     bool ok = fd >= 0 && writeAll(fd, text) && fsync(fd) == 0;
     if (fd >= 0 && close(fd) != 0) ok = false;
-    ok = ok && rename(tmp.c_str(), path.c_str()) == 0;
-    if (ok) {
-        int dfd = open(dir.c_str(), O_RDONLY | O_DIRECTORY | O_CLOEXEC);
-        ok = dfd >= 0 && fsync(dfd) == 0;
-        if (dfd >= 0) close(dfd);
-    }
+    ok = ok && rename(tmp.c_str(), path.c_str()) == 0 && syncFolder(dir);
     if (ok) {
         space.changed = false;
     } else {

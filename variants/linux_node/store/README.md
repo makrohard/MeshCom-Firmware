@@ -25,6 +25,8 @@ A person or LHPC can read and write these files while the node is stopped.
   file, sync of the folder. After a cut the folder holds the old file or the new one, complete. All puts
   between a `begin()` and its `end()` arrive together or not at all: while an object has the namespace open
   to write, the `end()` of another object saves nothing; the last writer's `end()` saves.
+- A new node makes the folder `nvs` at its first start and syncs the node folder, so the new folder is on
+  the disk too.
 - Nothing is written when nothing changed (a put of the value that is already there changes nothing).
 - A leftover `<namespace>.txt.tmp` of a cut save is removed at the next start, after every file was read.
   Other `.tmp` files in the folder stay.
