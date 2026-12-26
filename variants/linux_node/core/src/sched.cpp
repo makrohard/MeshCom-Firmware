@@ -35,7 +35,6 @@ struct PortTask {
     State state = READY;
     uint64_t wake_us = PORT_FOREVER;  // BLOCKED: when the wait ends by itself
     PortWait *waiting = nullptr;      // BLOCKED: where it waits, if anywhere
-    bool woken = false;               // result of the last port_wait()
     uint64_t seq = 0;                 // order among ready tasks of one priority
     std::condition_variable cv;
     void (*fn)(void *) = nullptr;
@@ -100,7 +99,7 @@ void hand_over() {
     g_life++;
     uint64_t now = now_locked();
     for (PortTask *t : g_tasks)
-        if (t->state == BLOCKED && t->wake_us <= now) make_ready(t);  // woken stays false: time ran out
+        if (t->state == BLOCKED && t->wake_us <= now) make_ready(t);  // its time ran out
     PortTask *best = nullptr;
     for (PortTask *t : g_tasks)
         if (t->state == READY &&
@@ -313,26 +312,22 @@ void port_wait_free(PortWait *w) {
     delete w;
 }
 
-int port_wait(PortWait *w, uint64_t timeout_us) {
+void port_wait(PortWait *w, uint64_t timeout_us) {
     PortTask *self = self_or_die();
     Lock lk(g_m);
-    if (timeout_us == 0) return 0;
+    if (timeout_us == 0) return;
     self->state = BLOCKED;
     uint64_t now = now_locked();
     self->wake_us = timeout_us > PORT_FOREVER - now ? PORT_FOREVER : now + timeout_us;
     self->waiting = w;
-    self->woken = false;
     w->waiters.push_back(self);
     switch_away(lk, self);
-    return self->woken ? 1 : 0;
 }
 
 void port_wake_one(PortWait *w) {
     Lock lk(g_m);
     if (w->waiters.empty()) return;
-    PortTask *t = w->waiters.front();
-    make_ready(t);
-    t->woken = true;
+    make_ready(w->waiters.front());
     g_idle.notify_all();
 }
 

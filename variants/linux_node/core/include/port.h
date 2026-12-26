@@ -73,7 +73,7 @@ void port_sleep_us(uint64_t us);            /* the calling task waits this long,
 void port_yield(void);                      /* others that are ready run first */
 PortWait *port_wait_new(void);
 void port_wait_free(PortWait *w);
-int port_wait(PortWait *w, uint64_t timeout_us);   /* 1 = woken, 0 = time ran out */
+void port_wait(PortWait *w, uint64_t timeout_us);  /* until port_wake_one() or the time is over */
 void port_wake_one(PortWait *w);
 
 #ifdef __cplusplus
