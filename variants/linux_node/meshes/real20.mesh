@@ -13,7 +13,7 @@
 #   N16 N17 N18 N19 N20
 # A node hears only its neighbours left, right, above and below. Links along a row are
 # good; links between rows are weak, slower and lose one frame in ten.
-# Every node is switched on a little under two seconds after the one before.
+# The nodes are switched on one after the other, 0.9 to 2.5 s apart.
 seed 20
 node N01
 node N02 start=1737
@@ -130,7 +130,7 @@ args N20 --seed={seed}20
 input N20 --setcall XX0AT-1
 input N20 --setinfo on
 
-# Every node comes up twice: when switched on and after the restart.
+# 40 starts in all: 20 nodes are switched on, and --setcall makes each of them start again.
 expect 40 air.log UP
 expect 100+ air.log TX
 expect 100+ air.log RX
