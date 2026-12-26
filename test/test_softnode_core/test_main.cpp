@@ -727,6 +727,12 @@ static void test_a_name_with_a_blank_or_a_number_sign_is_no_name() {
     assert_start_ends_naming("opt9", "--serial#=x", "not key=value: serial#=x");
 }
 
+// char is unsigned on the ESP32 and so in the node: the unit checks read a byte above 127 as the node does.
+static void test_a_char_is_unsigned_in_the_unit_checks_as_in_the_node() {
+    volatile char above_127 = static_cast<char>(0xE4);
+    TEST_ASSERT_TRUE(above_127 > 0);
+}
+
 int main(int argc, char **args) {
     for (int i = 1; i < argc; i++)
         if (!strncmp(args[i], "--scene=", 8)) return scene(argc, args);
@@ -799,6 +805,7 @@ int main(int argc, char **args) {
     RUN_TEST(test_listed_names_and_a_listed_name_with_a_number_start);
     RUN_TEST(test_a_name_with_a_number_needs_its_number_and_nothing_else);
     RUN_TEST(test_a_name_with_a_blank_or_a_number_sign_is_no_name);
+    RUN_TEST(test_a_char_is_unsigned_in_the_unit_checks_as_in_the_node);
     int failed = UNITY_END();
     std::filesystem::remove_all(dir);
     return failed;
