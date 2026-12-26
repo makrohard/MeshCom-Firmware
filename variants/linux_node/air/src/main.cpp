@@ -286,9 +286,9 @@ private:
     // The node may run on by itself until something can reach its radio socket: the next
     // frame end or arrival that is known now, or the end of the shortest frame that any
     // radio that is up could start now. A radio that comes up later must have that node's
-    // bandwidth and spreading factor to reach it; a shorter preamble, or a lower coding rate in
-    // a frame of a few bytes, could still make its frame shorter. MeshCom's country profiles
-    // all use preamble 8 and coding rate 4/6; keep_promise() notices a frame that comes early.
+    // bandwidth and spreading factor to reach it. Its preamble is MeshCom's 8 as well, and at
+    // the lowest coding rate MeshCom's shortest frame (an ACK, 12 bytes) is still longer than
+    // that (unit check); keep_promise() notices a frame that comes early all the same.
     void go(Port& p) {
         const uint64_t frame = air_.shortest_frame_us();
         const uint64_t free_us = std::min({clock_.now_us + (frame == air::kNever ? kQuietWindowUs : frame),

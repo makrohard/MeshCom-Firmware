@@ -297,6 +297,17 @@ void test_no_frame_is_shorter_than_the_shortest_frame() {
     w.air.node_down(0, 3000);
     w.air.node_down(1, 3000);
     TEST_ASSERT_TRUE(w.air.shortest_frame_us() == air::kNever);  // nobody up: nobody can send
+    // A radio that comes up later with a lower coding rate (--txcr): MeshCom's shortest frame, an ACK of 12
+    // bytes, is still longer than what the others were promised, at every setting MeshCom takes.
+    for (uint32_t bw : {125000, 250000})
+        for (int sf = 6; sf <= 12; ++sf) {
+            extradio::RadioConfig up = meshcom(), late = meshcom();
+            up.bw_hz = late.bw_hz = bw;
+            up.sf = late.sf = sf;
+            up.cr_denom = 8;
+            late.cr_denom = 5;
+            TEST_ASSERT_TRUE(air::time_on_air_us(late, 12) > air::time_on_air_us(up, 0));
+        }
 }
 
 void test_a_node_that_is_down_neither_receives_nor_sends() {
